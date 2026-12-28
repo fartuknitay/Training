@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PPL + Upper Tracker</title>
+  <style>
+    :root {
+      --bg: #0d1015;
+      --surface: #151a22;
+      --surface-2: #1d2430;
+      --text: #f3f6fa;
+      --muted: #9aa6b8;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --ok: #22c55e;
+      --border: rgba(255, 255, 255, 0.08);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #172030 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px 14px 60px;
+    }
+
+    .app {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.45rem;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-top: 2px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    button {
+      font: inherit;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 9px 14px;
+      transition: 0.15s ease;
+    }
+
+    button:hover { border-color: rgba(255,255,255,0.22); }
+    button.danger:hover { border-color: #ef4444; color: #fca5a5; }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .tab {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 10px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .tab .name { font-weight: 700; font-size: 0.95rem; }
+    .tab .mini { font-size: 0.78rem; color: var(--muted); }
+    .tab.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .progress-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 16px;
+    }
+
+    .progress-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.92rem;
+      margin-bottom: 8px;
+    }
+
+    .bar {
+      height: 10px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar > div {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--ok));
+      transition: width 0.25s ease;
+    }
+
+    .exercises {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .ex-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 15px 16px;
+      transition: 0.15s ease;
+    }
+
+    .ex-card.done {
+      border-color: rgba(34, 197, 94, 0.45);
+      background: linear-gradient(180deg, rgba(34, 197, 94, 0.07), var(--surface));
+    }
+
+    .ex-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .ex-check {
+      width: 24px;
+      height: 24px;
+      accent-color: var(--ok);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .ex-title {
+      font-weight: 700;
+      font-size: 1.05rem;
+    }
+
+    .ex-card.done .ex-title {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    .ex-meta {
+      color: var(--muted);
+      font-size: 0.84rem;
+    }
+
+    .sets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .set-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 0.86rem;
+    }
+
+    .set-pill input[type="checkbox"] {
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .log-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .log-row input {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font: inherit;
+      font-size: 0.88rem;
+    }
+
+    .log-row input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    @media (max-width: 560px) {
+      .tabs { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>מעקב אימונים · PPL + Upper</h1>
+        <div class="subtitle">סימון תרגילים, סטים, משקל וחזרות — נשמר אוטומטית בדפדפן</div>
+      </div>
+      <div class="actions">
+        <button id="resetDayBtn" type="button">אפס אימון נוכחי</button>
+        <button id="resetAllBtn" class="danger" type="button">אפס הכול</button>
+      </div>
+    </header>
+
+    <nav class="tabs" id="tabs"></nav>
+
+    <section class="progress-card">
+      <div class="progress-top">
+        <span id="progressLabel">0 / 0 תרגילים הושלמו</span>
+        <span id="progressPct">0%</span>
+      </div>
+      <div class="bar"><div id="progressBar"></div></div>
+    </section>
+
+    <main class="exercises" id="exercises"></main>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "nitai_ppl_upper_v2";
+
+    const ROUTINE = {
+      push: {
+        title: "Push",
+        subtitle: "חזה, כתפיים, יד אחורית",
+        exercises: [
+          { id: "p_inc_smith", name: "לחיצת חזה עליון בסמית' משין (אחיזה רחבה)", sets: 3, target: "6–10 חזרות" },
+          { id: "p_dips", name: "מקבילים עם משקל", sets: 3, target: "6–10 חזרות" },
+          { id: "p_fly", name: "פרפר (כבלים / מכונה)", sets: 3, target: "10–15 חזרות" },
+          { id: "p_pushup_front", name: "שכיבות שמיכה בדגש כתף קדמית", sets: 3, target: "8–15 חזרות" },
+          { id: "p_lat", name: "הרחקות כתפיים", sets: 3, target: "12–20 חזרות" },
+          { id: "p_vbar", name: "לחיצה רגילה עם מוט V (יד אחורית)", sets: 3, target: "10–15 חזרות" },
+          { id: "p_overhead", name: "לחיצת מוט מעל הראש כלפי מעלה (יד אחורית)", sets: 3, target: "10–15 חזרות" }
+        ]
+      },
+      pull: {
+        title: "Pull",
+        subtitle: "גב, טרפזים, כתף אחורית, יד קדמית",
+        exercises: [
+          { id: "pl_pullup", name: "מתח עם משקל (אחיזה מעט רחבה)", sets: 3, target: "6–10 חזרות" },
+          { id: "pl_row", name: "חתירה (אחיזה קבועה לאימון)", sets: 3, target: "8–12 חזרות" },
+          { id: "pl_kelso", name: "קלסו שראג (Kelso Shrug)", sets: 3, target: "10–15 חזרות" },
+          { id: "pl_revpec", name: "Reverse Pec Deck (כתף אחורית)", sets: 3, target: "12–20 חזרות" },
+          { id: "pl_curl", name: "כפיפות בייספס (עמידה / Spider Curl)", sets: 3, target: "8–12 חזרות" },
+          { id: "pl_hammer", name: "פטישים (משקולות / חבל)", sets: 2, target: "8–12 חזרות" }
+        ]
+      },
+      legs: {
+        title: "Legs",
+        subtitle: "רגליים",
+        exercises: [
+          { id: "l_ext_curl", name: "פשיטה וכפיפה (ארבע ראשי והמסטרינג)", sets: 3, target: "10–15 חזרות" },
+          { id: "l_calves", name: "תאומים", sets: 3, target: "10–20 חזרות" }
+        ]
+      },
+      upper: {
+        title: "Upper",
+        subtitle: "2 חזה · 2 גב · כתפיים · ידיים",
+        exercises: [
+          { id: "u_inc_smith", name: "לחיצת חזה עליון בסמית' משין (חזה 1)", sets: 3, target: "6–10 חזרות" },
+          { id: "u_fly", name: "פרפר בכבלים / מכונה (חזה 2)", sets: 3, target: "10–15 חזרות" },
+          { id: "u_pullup", name: "מתח עם משקל (גב 1)", sets: 3, target: "6–10 חזרות" },
+          { id: "u_row", name: "חתירה (גב 2)", sets: 3, target: "8–12 חזרות" },
+          { id: "u_lat", name: "הרחקות כתפיים", sets: 3, target: "12–20 חזרות" },
+          { id: "u_tri_v", name: "לחיצה עם מוט V / מעל הראש (יד אחורית)", sets: 3, target: "10–15 חזרות" },
+          { id: "u_bi_curl", name: "כפיפות בייספס (עמידה / Spider Curl)", sets: 2, target: "8–12 חזרות" },
+          { id: "u_bi_hammer", name: "פטישים (משקולות / חבל)", sets: 2, target: "8–12 חזרות" }
+        ]
+      }
+    };
+
+    const ORDER = ["push", "pull", "legs", "upper"];
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (_) {}
+      return { activeDay: "push", checks: {}, setChecks: {}, logs: {} };
+    }
+
+    let state = loadState();
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function renderTabs() {
+      const tabsEl = document.getElementById("tabs");
+      tabsEl.innerHTML = "";
+      for (const key of ORDER) {
+        const day = ROUTINE[key];
+        const doneCount = day.exercises.filter(ex => !!state.checks[ex.id]).length;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `tab ${state.activeDay === key ? "active" : ""}`;
+        btn.innerHTML = `<span class="name">${day.title}</span><span class="mini">${doneCount}/${day.exercises.length}</span>`;
+        btn.onclick = () => {
+          state.activeDay = key;
+          saveState();
+          render();
+        };
+        tabsEl.appendChild(btn);
+      }
+    }
+
+    function renderExercises() {
+      const day = ROUTINE[state.activeDay];
+      const container = document.getElementById("exercises");
+      container.innerHTML = "";
+
+      let completed = 0;
+
+      day.exercises.forEach((ex, idx) => {
+        const isDone = !!state.checks[ex.id];
+        if (isDone) completed++;
+
+        const card = document.createElement("article");
+        card.className = `ex-card ${isDone ? "done" : ""}`;
+
+        const head = document.createElement("div");
+        head.className = "ex-head";
+
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.className = "ex-check";
+        cb.checked = isDone;
+        cb.onchange = () => {
+          state.checks[ex.id] = cb.checked;
+          saveState();
+          render();
+        };
+
+        const info = document.createElement("div");
+        info.innerHTML = `
+          <div class="ex-title">${idx + 1}. ${ex.name}</div>
+          <div class="ex-meta">${ex.sets} סטים · ${ex.target}</div>
+        `;
+
+        head.append(cb, info);
+        card.appendChild(head);
+
+        const setsWrap = document.createElement("div");
+        setsWrap.className = "sets";
+        for (let s = 1; s <= ex.sets; s++) {
+          const setKey = `${ex.id}_s${s}`;
+          const pill = document.createElement("label");
+          pill.className = "set-pill";
+          const scb = document.createElement("input");
+          scb.type = "checkbox";
+          scb.checked = !!state.setChecks[setKey];
+          scb.onchange = () => {
+            state.setChecks[setKey] = scb.checked;
+            const allSetsDone = Array.from({ length: ex.sets }, (_, i) => !!state.setChecks[`${ex.id}_s${i + 1}`]).every(Boolean);
+            if (allSetsDone) state.checks[ex.id] = true;
+            saveState();
+            render();
+          };
+          pill.append(scb, document.createTextNode(`סט ${s}`));
+          setsWrap.appendChild(pill);
+        }
+        card.appendChild(setsWrap);
+
+        const log = state.logs[ex.id] || { weight: "", reps: "" };
+        const logRow = document.createElement("div");
+        logRow.className = "log-row";
+
+        const wInput = document.createElement("input");
+        wInput.placeholder = "משקל (למשל +10 ק״ג / 20kg)";
+        wInput.value = log.weight;
+        wInput.oninput = () => {
+          state.logs[ex.id] = { ...(state.logs[ex.id] || {}), weight: wInput.value };
+          saveState();
+        };
+
+        const rInput = document.createElement("input");
+        rInput.placeholder = "חזרות (למשל 9,8,8)";
+        rInput.value = log.reps;
+        rInput.oninput = () => {
+          state.logs[ex.id] = { ...(state.logs[ex.id] || {}), reps: rInput.value };
+          saveState();
+        };
+
+        logRow.append(wInput, rInput);
+        card.appendChild(logRow);
+
+        container.appendChild(card);
+      });
+
+      const total = day.exercises.length;
+      const pct = total ? Math.round((completed / total) * 100) : 0;
+      document.getElementById("progressLabel").textContent = `${completed} / ${total} תרגילים הושלמו (${day.title})`;
+      document.getElementById("progressPct").textContent = `${pct}%`;
+      document.getElementById("progressBar").style.width = `${pct}%`;
+    }
+
+    function render() {
+      renderTabs();
+      renderExercises();
+    }
+
+    document.getElementById("resetDayBtn").onclick = () => {
+      const day = ROUTINE[state.activeDay];
+      for (const ex of day.exercises) {
+        delete state.checks[ex.id];
+        for (let s = 1; s <= ex.sets; s++) delete state.setChecks[`${ex.id}_s${s}`];
+      }
+      saveState();
+      render();
+    };
+
+    document.getElementById("resetAllBtn").onclick = () => {
+      state.checks = {};
+      state.setChecks = {};
+      saveState();
+      render();
+    };
+
+    render();
+  </script>
+</body>
+</html>
