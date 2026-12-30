@@ -66,6 +66,9 @@
     button {
       font: inherit;
       cursor: pointer;
+      touch-action: manipulation; /* תגובה מיידית ללחיצה, בלי המתנה למחוות זום */
+      user-select: none;
+      -webkit-user-select: none;
       border: 1px solid var(--border);
       background: var(--surface-2);
       color: var(--text);
@@ -92,9 +95,7 @@
       gap: 8px;
       margin-bottom: 14px;
       padding: 8px;
-      background: rgba(13, 16, 21, 0.82);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+      background: rgba(13, 16, 21, 0.96);
       border: 1px solid var(--border);
       border-radius: 18px;
     }
@@ -244,9 +245,77 @@
       color: #fff;
     }
 
+
+    /* בקרת משקל לכל תרגיל */
+    .weight-box {
+      margin-top: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .weight-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .weight-label { font-size: 0.82rem; font-weight: 600; color: var(--muted); }
+    .weight-value { font-size: 1.35rem; font-weight: 800; letter-spacing: -0.01em; }
+    .weight-value .unit { font-size: 0.9rem; font-weight: 600; color: var(--muted); }
+    .weight-edit {
+      min-height: 36px;
+      padding: 5px 12px;
+      font-size: 0.85rem;
+      border-radius: 999px;
+      background: transparent;
+    }
+    .weight-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .weight-btn {
+      min-height: 52px;
+      border-radius: 13px;
+      font-weight: 800;
+      font-size: 1rem;
+      direction: ltr;
+    }
+    .weight-btn.up { background: var(--accent-soft); border-color: var(--accent); color: #fff; }
+    .weight-btn.down { color: var(--muted); }
+    .weight-btn:disabled { opacity: 0.35; cursor: default; }
+    .weight-last { margin-top: 9px; font-size: 0.8rem; color: var(--muted); }
+    .weight-setup-title { font-weight: 700; margin-bottom: 10px; }
+    .weight-setup-row { display: flex; gap: 8px; }
+    .weight-setup-row input {
+      flex: 1;
+      min-width: 0;
+      min-height: 52px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font: inherit;
+      font-size: 16px;
+      text-align: center;
+    }
+    .weight-setup-row input:focus { outline: none; border-color: var(--accent); }
+    .weight-setup-row input.invalid { border-color: var(--danger); }
+    .weight-save {
+      min-height: 52px;
+      padding: 10px 20px;
+      border-radius: 12px;
+      font-weight: 800;
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .weight-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+    .weight-choice button { min-height: 52px; border-radius: 13px; font-weight: 700; }
+    .weight-choice button.primary { background: var(--accent-soft); border-color: var(--accent); color: #fff; }
+
     .log-row {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr;
       gap: 10px;
       margin-top: 12px;
     }
@@ -372,18 +441,25 @@
             activeDay: ROUTINE[parsed.activeDay] ? parsed.activeDay : "push",
             checks: parsed.checks || {},
             setChecks: parsed.setChecks || {},
-            logs: parsed.logs || {}
+            logs: parsed.logs || {},
+            weights: parsed.weights || {},
+            weightHistory: parsed.weightHistory || {}
           };
         }
       } catch (_) {}
-      return { activeDay: "push", checks: {}, setChecks: {}, logs: {} };
+      return { activeDay: "push", checks: {}, setChecks: {}, logs: {}, weights: {}, weightHistory: {} };
     }
 
     let state = loadState();
     let saveTimer = null;
 
     function saveState() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (_) {
+        // אחסון חסום (למשל בתצוגה מקדימה) — לא חוסמים את עדכון המסך
+        return;
+      }
       const el = document.getElementById("saveStatus");
       el.classList.add("show");
       clearTimeout(saveTimer);
@@ -402,6 +478,168 @@
       for (let s = 1; s <= ex.sets; s++) state.setChecks[`${ex.id}_s${s}`] = done;
     }
 
+
+    // אותו תרגיל שמופיע בשני ימים חולק משקל אחד
+    const WEIGHT_ALIASES = {
+      u_inc_smith: "p_inc_smith",
+      u_fly: "p_fly",
+      u_pullup: "pl_pullup",
+      u_row: "pl_row",
+      u_lat: "p_lat",
+      u_bi_curl: "pl_curl",
+      u_bi_hammer: "pl_hammer"
+    };
+    const BODYWEIGHT_IDS = new Set(["p_dips", "p_pushup_front", "pl_pullup", "u_pullup"]);
+    const editingWeights = new Set();
+
+    function weightKey(ex) { return WEIGHT_ALIASES[ex.id] || ex.id; }
+    function isBodyweight(ex) { return BODYWEIGHT_IDS.has(ex.id); }
+
+    function formatKg(kg) {
+      const rounded = Math.round(kg * 10) / 10;
+      return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+    }
+
+    function setWeight(ex, kg, bodyweight) {
+      const key = weightKey(ex);
+      const cleanKg = Math.max(0, Math.round(kg * 10) / 10);
+      state.weights[key] = { kg: cleanKg, bodyweight: !!bodyweight };
+      if (!state.weightHistory[key]) state.weightHistory[key] = [];
+      state.weightHistory[key].push({ kg: cleanKg, bodyweight: !!bodyweight, at: new Date().toISOString() });
+      if (state.weightHistory[key].length > 200) state.weightHistory[key] = state.weightHistory[key].slice(-200);
+      editingWeights.delete(key);
+      render();
+      saveState();
+    }
+
+    function renderWeightControl(ex) {
+      const key = weightKey(ex);
+      const entry = state.weights[key];
+      const box = document.createElement("div");
+      box.className = "weight-box";
+
+      if (!entry || editingWeights.has(key)) {
+        // הגדרה ראשונית (או עריכה) של המשקל
+        const title = document.createElement("div");
+        title.className = "weight-setup-title";
+        title.textContent = isBodyweight(ex)
+          ? "איך אתה עושה את התרגיל?"
+          : "מה המשקל הנוכחי שלך בתרגיל?";
+        box.appendChild(title);
+
+        const row = document.createElement("div");
+        row.className = "weight-setup-row";
+        const input = document.createElement("input");
+        input.type = "text";
+        input.inputMode = "decimal";
+        input.autocomplete = "off";
+        input.enterKeyHint = "done";
+        input.placeholder = isBodyweight(ex) ? "כמה ק״ג אתה מוסיף על עצמך?" : "משקל בק״ג, למשל 60";
+        input.setAttribute("aria-label", isBodyweight(ex) ? "משקל נוסף בקילוגרם" : "משקל נוכחי בקילוגרם");
+        // מילוי מוקדם מהערך הישן שהוזן כטקסט חופשי, אם קיים
+        const oldText = (state.logs[ex.id] || {}).weight || "";
+        const oldNum = oldText.replace(",", ".").match(/[0-9]+(\.[0-9]+)?/);
+        if (entry) input.value = entry.kg ? formatKg(entry.kg) : "";
+        else if (oldNum) input.value = oldNum[0];
+
+        const saveBtn = document.createElement("button");
+        saveBtn.type = "button";
+        saveBtn.className = "weight-save";
+        saveBtn.textContent = "שמור";
+
+        const submit = () => {
+          const kg = parseFloat(input.value.replace(",", "."));
+          if (!isFinite(kg) || kg <= 0) {
+            input.classList.add("invalid");
+            input.focus();
+            return;
+          }
+          setWeight(ex, kg, isBodyweight(ex));
+        };
+        saveBtn.onclick = submit;
+        input.onkeydown = (e) => { if (e.key === "Enter") submit(); };
+        input.oninput = () => input.classList.remove("invalid");
+
+        if (isBodyweight(ex)) {
+          const choice = document.createElement("div");
+          choice.className = "weight-choice";
+          const bwOnlyBtn = document.createElement("button");
+          bwOnlyBtn.type = "button";
+          bwOnlyBtn.textContent = "משקל גוף בלבד";
+          bwOnlyBtn.onclick = () => setWeight(ex, 0, true);
+          const addBtn = document.createElement("button");
+          addBtn.type = "button";
+          addBtn.className = "primary";
+          addBtn.textContent = "מוסיף משקל עליי";
+          addBtn.onclick = () => input.focus();
+          choice.append(bwOnlyBtn, addBtn);
+          box.appendChild(choice);
+        }
+
+        row.append(input, saveBtn);
+        box.appendChild(row);
+        return box;
+      }
+
+      // תצוגת משקל נוכחי + כפתורי העלאה/הורדה
+      const top = document.createElement("div");
+      top.className = "weight-top";
+
+      const label = document.createElement("span");
+      label.className = "weight-label";
+      label.textContent = entry.bodyweight ? "משקל נוסף על הגוף" : "משקל נוכחי";
+
+      const value = document.createElement("span");
+      value.className = "weight-value";
+      if (entry.bodyweight && entry.kg === 0) {
+        value.textContent = "משקל גוף בלבד";
+      } else if (entry.bodyweight) {
+        value.innerHTML = `משקל גוף +${formatKg(entry.kg)} <span class="unit">ק״ג</span>`;
+      } else {
+        value.innerHTML = `${formatKg(entry.kg)} <span class="unit">ק״ג</span>`;
+      }
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "weight-edit";
+      editBtn.textContent = "שנה";
+      editBtn.setAttribute("aria-label", `שנה משקל של ${ex.name}`);
+      editBtn.onclick = () => { editingWeights.add(key); render(); };
+
+      top.append(label, value, editBtn);
+      box.appendChild(top);
+
+      const btns = document.createElement("div");
+      btns.className = "weight-btns";
+      for (const delta of [5, 2.5, -2.5, -5]) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `weight-btn ${delta > 0 ? "up" : "down"}`;
+        btn.textContent = `${delta > 0 ? "+" : "−"}${formatKg(Math.abs(delta))}`;
+        btn.disabled = delta < 0 && entry.kg === 0;
+        btn.setAttribute("aria-label", `${delta > 0 ? "העלה" : "הורד"} משקל ב-${formatKg(Math.abs(delta))} קילוגרם`);
+        btn.onclick = () => setWeight(ex, entry.kg + delta, entry.bodyweight);
+        btns.appendChild(btn);
+      }
+      box.appendChild(btns);
+
+      const history = state.weightHistory[key] || [];
+      if (history.length > 1) {
+        const last = history[history.length - 1];
+        const prev = history[history.length - 2];
+        const diff = Math.round((last.kg - prev.kg) * 10) / 10;
+        if (diff !== 0) {
+          const lastEl = document.createElement("div");
+          lastEl.className = "weight-last";
+          const date = new Date(last.at).toLocaleDateString("he-IL", { day: "numeric", month: "numeric" });
+          lastEl.textContent = `שינוי אחרון: ${diff > 0 ? "+" : "−"}${formatKg(Math.abs(diff))} ק״ג · ${date}`;
+          box.appendChild(lastEl);
+        }
+      }
+
+      return box;
+    }
+
     function renderTabs() {
       const tabsEl = document.getElementById("tabs");
       tabsEl.innerHTML = "";
@@ -417,8 +655,8 @@
         btn.innerHTML = `<span class="name">${day.title}</span><span class="mini">${doneCount}/${day.exercises.length}</span><span class="mini-bar"><div style="width:${pct}%"></div></span>`;
         btn.onclick = () => {
           state.activeDay = key;
-          saveState();
           render();
+          saveState();
           window.scrollTo({ top: 0, behavior: "smooth" });
         };
         tabsEl.appendChild(btn);
@@ -455,8 +693,8 @@
         checkBtn.setAttribute("aria-label", isDone ? `בטל סימון של ${ex.name}` : `סמן את ${ex.name} כהושלם`);
         checkBtn.onclick = () => {
           setExerciseDone(ex, !isDone);
-          saveState();
           render();
+          saveState();
         };
 
         const info = document.createElement("div");
@@ -491,33 +729,18 @@
           setBtn.onclick = () => {
             state.setChecks[setKey] = !setDone;
             state.checks[ex.id] = setsDoneCount(ex) === ex.sets;
-            saveState();
             render();
+            saveState();
           };
           setsWrap.appendChild(setBtn);
         }
         card.appendChild(setsWrap);
 
+        card.appendChild(renderWeightControl(ex));
+
         const log = state.logs[ex.id] || { weight: "", reps: "" };
         const logRow = document.createElement("div");
         logRow.className = "log-row";
-
-        const weightField = document.createElement("div");
-        weightField.className = "field";
-        const weightLabel = document.createElement("label");
-        weightLabel.htmlFor = `${ex.id}_weight`;
-        weightLabel.textContent = "משקל";
-        const wInput = document.createElement("input");
-        wInput.id = `${ex.id}_weight`;
-        wInput.placeholder = "למשל +10 ק״ג / 20kg";
-        wInput.value = log.weight || "";
-        wInput.autocomplete = "off";
-        wInput.enterKeyHint = "done";
-        wInput.oninput = () => {
-          state.logs[ex.id] = { ...(state.logs[ex.id] || {}), weight: wInput.value };
-          saveState();
-        };
-        weightField.append(weightLabel, wInput);
 
         const repsField = document.createElement("div");
         repsField.className = "field";
@@ -535,8 +758,7 @@
           saveState();
         };
         repsField.append(repsLabel, rInput);
-
-        logRow.append(weightField, repsField);
+        logRow.appendChild(repsField);
         card.appendChild(logRow);
 
         container.appendChild(card);
@@ -566,16 +788,16 @@
         delete state.checks[ex.id];
         for (let s = 1; s <= ex.sets; s++) delete state.setChecks[`${ex.id}_s${s}`];
       }
-      saveState();
       render();
+      saveState();
     };
 
     document.getElementById("resetAllBtn").onclick = () => {
       if (!confirm("לאפס את הסימונים בכל האימונים? המשקלים והחזרות יישארו.")) return;
       state.checks = {};
       state.setChecks = {};
-      saveState();
       render();
+      saveState();
     };
 
     render();
