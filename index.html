@@ -222,13 +222,25 @@
   .quick-btn.done{background:var(--done-bg);color:var(--done-ink);border:1.5px solid var(--done-line)}
   .detail-btn{border:1.5px solid var(--line);border-radius:17px;padding:17px 8px;font-weight:900;font-size:1.02rem;background:var(--card);color:var(--indigo)}
   .detail-btn:disabled,.quick-btn:disabled{opacity:.45}
+
+  .hist-ex .grow{flex:1;min-width:0}
+  .w-step{display:flex;align-items:center;gap:5px;margin-top:7px;direction:ltr;flex-wrap:wrap}
+  .w-step button{border:1px solid var(--line);background:var(--soft);color:var(--muted);border-radius:10px;padding:7px 9px;font-weight:900;font-size:12px;font-family:inherit;font-variant-numeric:tabular-nums}
+  .w-step button.up{background:var(--indigo);border-color:var(--indigo);color:#fff}
+  .w-step button:active{transform:scale(.95)}
+  .w-step .wv{font-weight:900;font-size:14px;color:var(--ink,var(--text));min-width:74px;text-align:center;font-variant-numeric:tabular-nums;direction:rtl}
+  .w-step .set-w{background:var(--indigo);border-color:var(--indigo);color:#fff;direction:rtl;padding:8px 14px}
+  .overview-row{display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line)}
+  .overview-row .st{width:30px;height:30px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;background:var(--soft2);color:var(--muted);font-size:.85rem;font-weight:900}
+  .overview-row small{color:var(--muted);font-weight:600}
+  .overview-row .jump{flex:1;display:flex;align-items:center;gap:12px;text-align:right;border:0;background:none;font-weight:700;font-family:inherit;color:inherit;padding:0;min-width:0}
   .back-today{display:inline-block;margin-bottom:10px;background:none;border:0;color:var(--indigo);font-weight:800;font-size:13px;font-family:inherit;padding:0}
 </style>
 </head>
 <body>
 <div class="wrap" id="app" aria-live="polite"></div>
 <div id="sheetRoot"></div>
-<footer>גרסה 4.3 · סימון מהיר ותיקונים</footer>
+<footer>גרסה 4.4 · משקלים בכל מסך</footer>
 <script>
 "use strict";
 const STORAGE_KEY = "nitay_workout_v3";
@@ -644,6 +656,68 @@ function prevText(ex) {
   return "קודם: " + wTxt + " × " + sets.map(s => s.reps).join(", ");
 }
 function sessionVolume(sess) { return (sess.sets || []).reduce((a, s) => a + s.kg * s.reps, 0); }
+
+// ===== משקל קבוע בכל מסך =====
+function findExById(id){ for(const d of ORDER){ const ex=ROUTINE[d].exercises.find(e=>e.id===id); if(ex) return ex; } return null; }
+function weightStepperHtml(ex){
+  const entry=getWeight(ex);
+  if(!entry) return `<div class="w-step"><button class="set-w" onclick="openWeightSetup('${ex.id}')">הגדר משקל</button></div>`;
+  const val=entry.bodyweight?(entry.kg===0?"משקל גוף":"גוף +"+fmtKg(entry.kg)+" ק״ג"):fmtKg(entry.kg)+" ק״ג";
+  return `<div class="w-step" aria-label="משקל ${esc(ex.name)}">
+    <button onclick="bumpWeightFor('${ex.id}',-5)" aria-label="הורד 5 קילו">−5</button>
+    <button onclick="bumpWeightFor('${ex.id}',-2.5)" aria-label="הורד 2.5 קילו">−2.5</button>
+    <span class="wv">${val}</span>
+    <button class="up" onclick="bumpWeightFor('${ex.id}',2.5)" aria-label="הוסף 2.5 קילו">+2.5</button>
+    <button class="up" onclick="bumpWeightFor('${ex.id}',5)" aria-label="הוסף 5 קילו">+5</button>
+  </div>`;
+}
+let overviewOpen=false;
+function bumpWeightFor(id,delta){
+  const ex=findExById(id); if(!ex) return;
+  const entry=getWeight(ex); if(!entry){ openWeightSetup(id); return; }
+  setWeight(ex,entry.kg+delta,entry.bodyweight);
+  if(screen==="focus") renderFocus();
+  else renderDashboard();
+  if(overviewOpen) openOverview();
+}
+let setupExId=null;
+function openWeightSetup(id){
+  const ex=findExById(id); if(!ex) return;
+  setupExId=id; setupBodyweightOnly=null;
+  openSheet(`<h3>${esc(ex.name)}</h3>
+    <p>${isBodyweight(ex)?"איך אתה עושה את התרגיל?":"מה המשקל הנוכחי שלך בתרגיל? זה יישמר קבוע."}</p>
+    ${isBodyweight(ex)?`<div class="choice-row">
+        <button id="bwOnly" onclick="pickBodyweightSetup(true)">משקל גוף בלבד</button>
+        <button id="bwAdded" onclick="pickBodyweightSetup(false)">מוסיף משקל עליי</button>
+      </div>`:""}
+    <div id="setupKg" class="${isBodyweight(ex)?"hidden":""}" style="margin-top:12px">
+      <input class="setup-input" id="setupInput" type="number" inputmode="decimal" step="0.5" min="0" placeholder="משקל בק״ג" aria-label="משקל בקילוגרם" />
+      <button class="cta" style="margin-top:12px" onclick="saveWeightSetup()">שמור משקל</button>
+    </div>
+    <button class="ghost-btn" style="margin-top:12px" onclick="closeSheet()">ביטול</button>`);
+}
+function pickBodyweightSetup(only){
+  setupBodyweightOnly=only;
+  const ex=findExById(setupExId); if(!ex) return;
+  if(only){ setWeight(ex,0,true); const wasOv=overviewOpen; closeSheet(); overviewOpen=wasOv; refreshAfterWeight(); }
+  else{
+    document.getElementById("bwOnly").classList.remove("sel");
+    document.getElementById("bwAdded").classList.add("sel");
+    document.getElementById("setupKg").classList.remove("hidden");
+  }
+}
+function saveWeightSetup(){
+  const ex=findExById(setupExId); if(!ex) return;
+  const v=parseFloat(document.getElementById("setupInput").value);
+  if(isNaN(v)||v<0){ alert("תכניס משקל תקין בק״ג"); return; }
+  setWeight(ex,v,isBodyweight(ex));
+  const wasOv=overviewOpen; closeSheet(); overviewOpen=wasOv; refreshAfterWeight();
+}
+function refreshAfterWeight(){
+  if(screen==="focus") renderFocus(); else renderDashboard();
+  if(overviewOpen) openOverview();
+}
+
 // ===== דשבורד =====
 function renderDashboard() {
   screen = "dashboard"; stopTimers();
@@ -785,7 +859,7 @@ function plannedForFuture(key, now) {
 }
 function exerciseListHtml(dayKey) {
   return ROUTINE[dayKey].exercises.map(ex =>
-    `<div class="hist-ex">${exImg(ex)}<span><b>${esc(ex.name)}</b><br><small>${ex.sets} סטים · ${ex.range[0]}–${ex.range[1]} חזרות · ${ex.muscle}</small></span></div>`).join("");
+    `<div class="hist-ex">${exImg(ex)}<span class="grow"><b>${esc(ex.name)}</b><br><small>${ex.sets} סטים · ${ex.range[0]}–${ex.range[1]} חזרות · ${ex.muscle}</small>${weightStepperHtml(ex)}</span></div>`).join("");
 }
 // תוכן יום בתוך מסך הבית: אותו מסך משתנה, לא נפתח מסך חדש.
 function dayDetailHtml(key, now) {
@@ -815,14 +889,14 @@ function dayDetailHtml(key, now) {
             const ex = (routine && routine.exercises[g.exIdx]) || EX_BY_KEY[g.key];
             const lines = g.sets.map((set, i) =>
               "סט " + (i + 1) + ": " + (set.bodyweight ? (set.kg === 0 ? "משקל גוף" : "גוף +" + fmtKg(set.kg) + " ק״ג") : fmtKg(set.kg) + " ק״ג") + " × " + set.reps).join("<br>");
-            return `<div class="hist-ex">${ex ? exImg(ex) : ""}<span><b>${esc(ex ? ex.name : g.key)}</b><br><small>${lines}</small></span></div>`;
+            return `<div class="hist-ex">${ex ? exImg(ex) : ""}<span class="grow"><b>${esc(ex ? ex.name : g.key)}</b><br><small>${lines}</small>${ex ? weightStepperHtml(ex) : ""}</span></div>`;
           }).join("");
       } else if ((sess.checked || []).length && routine) {
         inner = `<p>${sess.checked.length} מתוך ${routine.exercises.length} תרגילים סומנו ✓</p>` +
           sess.checked.slice().sort((x, y) => x - y).map(idx => {
             const ex = routine.exercises[idx]; if (!ex) return "";
             const w = getWeight(ex);
-            return `<div class="hist-ex">${exImg(ex)}<span><b>✓ ${esc(ex.name)}</b><br><small>${ex.sets} סטים${w ? " · " + esc(weightText(w)) : ""}</small></span></div>`;
+            return `<div class="hist-ex">${exImg(ex)}<span class="grow"><b>✓ ${esc(ex.name)}</b><br><small>${ex.sets} סטים · ${ex.range[0]}–${ex.range[1]} חזרות · ${ex.muscle}</small>${weightStepperHtml(ex)}</span></div>`;
           }).join("");
       } else {
         inner = `<p>${routine ? routine.subtitle + " · " + routine.exercises.length + " תרגילים" : ""}</p>` +
@@ -1062,7 +1136,7 @@ function quitWorkout() { save(); renderDashboard(); }
 function openSheet(html) {
   sheetRoot.innerHTML = `<div class="sheet-back" onclick="if(event.target===this)closeSheet()"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`;
 }
-function closeSheet() { sheetRoot.innerHTML = ""; }
+function closeSheet() { sheetRoot.innerHTML = ""; overviewOpen = false; }
 
 let repsValue = 0;
 function openRepsSheet() {
@@ -1154,15 +1228,18 @@ function nextAfterSuggestion() {
 
 // ===== סקירה =====
 function openOverview() {
+  overviewOpen = true;
   const a = state.active, day = ROUTINE[a.day];
   const items = day.exercises.map((ex, i) => {
     const done = a.doneEx.includes(i), now = i === a.exIdx;
-    const entry = getWeight(ex);
-    return `<button class="overview-item ${done ? "done" : now ? "now" : ""}" onclick="jumpTo(${i})">
-      <span class="st">${done ? "✓" : i + 1}</span>
-      ${exImg(ex)}
-      <span>${esc(ex.name)}<br><small>${ex.sets} סטים · ${ex.range[0]}–${ex.range[1]} חזרות${entry ? " · " + esc(weightText(entry)) : ""}</small></span>
-    </button>`;
+    return `<div class="overview-row">
+      <button class="jump" onclick="jumpTo(${i})">
+        <span class="st" style="${done ? "background:var(--done-bg);color:var(--done-ink)" : now ? "background:var(--indigo);color:#fff" : ""}">${done ? "✓" : i + 1}</span>
+        ${exImg(ex)}
+        <span>${esc(ex.name)}<br><small>${ex.sets} סטים · ${ex.range[0]}–${ex.range[1]} חזרות</small></span>
+      </button>
+      <span>${weightStepperHtml(ex)}</span>
+    </div>`;
   }).join("");
   openSheet(`<h3>${day.title} — כל התרגילים</h3><p>לחיצה על תרגיל קופצת אליו.</p><div style="margin-top:10px">${items}</div>
     <button class="ghost-btn" style="margin-top:16px" onclick="closeSheet()">סגור</button>`);
