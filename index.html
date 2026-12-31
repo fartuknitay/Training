@@ -113,15 +113,6 @@
   .focus-nav button{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:13px 2px;font-weight:800;color:var(--muted)}
   .quit-btn{display:block;margin:16px auto 0;border:0;background:none;color:var(--muted);font-weight:700;font-size:.9rem}
 
-  /* ===== טבעת מנוחה ===== */
-  .ring{width:216px;height:216px;margin:26px auto 8px;border-radius:50%;display:grid;place-items:center;
-    background:conic-gradient(var(--indigo) calc(var(--p,0)*1%),#e3e4f4 0)}
-  .ring-in{width:184px;height:184px;border-radius:50%;background:var(--bg);display:grid;place-items:center;text-align:center}
-  .ring b{font-size:2.7rem;font-weight:900;display:block;line-height:1;direction:ltr;font-variant-numeric:tabular-nums}
-  .ring span{color:var(--muted);font-size:.88rem;font-weight:700}
-  .rest-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:22px}
-  .rest-btns button{border:1px solid var(--line);background:var(--card);border-radius:16px;padding:16px;font-weight:900;font-size:1rem}
-  .rest-btns button.primary{background:var(--indigo);border-color:var(--indigo);color:#fff}
 
   /* ===== גיליונות תחתונים ===== */
   .sheet-back{position:fixed;inset:0;background:rgba(20,18,45,.45);display:flex;align-items:flex-end;justify-content:center;z-index:50}
@@ -158,7 +149,7 @@
 <body>
 <div class="wrap" id="app" aria-live="polite"></div>
 <div id="sheetRoot"></div>
-<footer>גרסה 3.1 · היסטוריה ותמונות תרגילים</footer>
+<footer>גרסה 3.2 · מילוי בדיעבד והצעות משקל</footer>
 <script>
 "use strict";
 const STORAGE_KEY = "nitay_workout_v3";
@@ -181,20 +172,19 @@ const BODYWEIGHT_IDS = new Set(["p_dips", "p_pushup_front", "pl_pullup", "u_pull
 function weightKey(ex) { return WEIGHT_ALIASES[ex.id] || ex.id; }
 function isBodyweight(ex) { return BODYWEIGHT_IDS.has(ex.id); }
 
-// הצעת משקל אחרי תרגיל, לפי טווח היעד. אף פעם לא משנה לבד.
+// הצעת משקל אחרי תרגיל, לפי הסט הראשון: ירידה בחזרות בסטים הבאים היא עייפות תקינה.
+// אף פעם לא משנה לבד.
 function suggestWeight(opts) {
   const { repsList, range, kg, bodyweight, compound } = opts;
   const lo = range[0], hi = range[1];
   if (!repsList || repsList.length === 0) return { type: "stay", options: [0], reason: "no-data" };
-  const allTop = repsList.every(r => r >= hi);
-  const firstBelow = repsList[0] < lo;
-  if (bodyweight && kg === 0 && allTop) {
-    return { type: "add", options: [2.5, 5], reason: "bodyweight-top" };
+  const first = repsList[0];
+  if (first > hi) {
+    if (bodyweight && kg === 0) return { type: "add", options: [2.5, 5], reason: "bodyweight-above-top" };
+    const big = first >= hi + 4 || (compound && first >= hi + 2);
+    return { type: "up", options: big ? [2.5, 5] : [2.5], reason: "first-above-top" };
   }
-  if (allTop) {
-    return { type: "up", options: compound ? [2.5, 5] : [2.5], reason: "all-top" };
-  }
-  if (firstBelow) {
+  if (first < lo) {
     if (bodyweight && kg === 0) return { type: "stay", options: [0], reason: "bodyweight-below" };
     return { type: "down", options: compound ? [-2.5, -5] : [-2.5], reason: "first-below" };
   }
@@ -265,38 +255,38 @@ const ROUTINE = {
   push: { title: "Push", subtitle: "חזה, כתפיים, יד אחורית", exercises: [
     { id: "p_inc_smith", name: "לחיצת חזה עליון בסמית' משין (אחיזה רחבה)", sets: 3, range: [6, 10], muscle: "חזה", compound: true },
     { id: "p_dips", name: "מקבילים עם משקל", sets: 3, range: [6, 10], muscle: "חזה", compound: true },
-    { id: "p_fly", name: "פרפר (כבלים / מכונה)", sets: 3, range: [10, 15], muscle: "חזה", compound: false },
-    { id: "p_lat", name: "הרחקות כתפיים", sets: 3, range: [12, 20], muscle: "כתפיים", compound: false },
-    { id: "p_vbar", name: "לחיצה רגילה עם מוט V (יד אחורית)", sets: 3, range: [10, 15], muscle: "ידיים", compound: false },
-    { id: "p_overhead", name: "לחיצת מוט מעל הראש כלפי מעלה (יד אחורית)", sets: 3, range: [10, 15], muscle: "ידיים", compound: false },
-    { id: "p_pushup_front", name: "שכיבות שמיכה בדגש כתף קדמית", sets: 3, range: [8, 15], muscle: "כתפיים", compound: false },
+    { id: "p_fly", name: "פרפר (כבלים / מכונה)", sets: 3, range: [6, 10], muscle: "חזה", compound: false },
+    { id: "p_lat", name: "הרחקות כתפיים", sets: 3, range: [6, 10], muscle: "כתפיים", compound: false },
+    { id: "p_vbar", name: "לחיצה רגילה עם מוט V (יד אחורית)", sets: 3, range: [6, 10], muscle: "ידיים", compound: false },
+    { id: "p_overhead", name: "לחיצת מוט מעל הראש כלפי מעלה (יד אחורית)", sets: 3, range: [6, 10], muscle: "ידיים", compound: false },
+    { id: "p_pushup_front", name: "שכיבות שמיכה בדגש כתף קדמית", sets: 3, range: [6, 10], muscle: "כתפיים", compound: false },
     ABS("push")
   ]},
   pull: { title: "Pull", subtitle: "גב, טרפזים, כתף אחורית, יד קדמית", exercises: [
     { id: "pl_pullup", name: "מתח עם משקל (אחיזה מעט רחבה)", sets: 3, range: [6, 10], muscle: "גב", compound: true },
-    { id: "pl_row", name: "חתירה (אחיזה קבועה לאימון)", sets: 3, range: [8, 12], muscle: "גב", compound: true },
-    { id: "pl_kelso", name: "קלסו שראג (Kelso Shrug)", sets: 3, range: [10, 15], muscle: "גב", compound: false },
-    { id: "pl_revpec", name: "Reverse Pec Deck (כתף אחורית)", sets: 3, range: [12, 20], muscle: "כתפיים", compound: false },
-    { id: "pl_curl", name: "כפיפות בייספס (עמידה / Spider Curl)", sets: 3, range: [8, 12], muscle: "ידיים", compound: false },
-    { id: "pl_hammer", name: "פטישים (משקולות / חבל)", sets: 2, range: [8, 12], muscle: "ידיים", compound: false },
+    { id: "pl_row", name: "חתירה (אחיזה קבועה לאימון)", sets: 3, range: [6, 10], muscle: "גב", compound: true },
+    { id: "pl_kelso", name: "קלסו שראג (Kelso Shrug)", sets: 3, range: [6, 10], muscle: "גב", compound: false },
+    { id: "pl_revpec", name: "Reverse Pec Deck (כתף אחורית)", sets: 3, range: [6, 10], muscle: "כתפיים", compound: false },
+    { id: "pl_curl", name: "כפיפות בייספס (עמידה / Spider Curl)", sets: 3, range: [6, 10], muscle: "ידיים", compound: false },
+    { id: "pl_hammer", name: "פטישים (משקולות / חבל)", sets: 2, range: [6, 10], muscle: "ידיים", compound: false },
     ABS("pull")
   ]},
   legs: { title: "Legs", subtitle: "רגליים", exercises: [
-    { id: "l_legpress", name: "לחיצת רגליים במכונה", sets: 3, range: [10, 15], muscle: "רגליים", compound: true },
-    { id: "l_quad", name: "ארבע ראשי במכונה", sets: 3, range: [10, 15], muscle: "רגליים", compound: false },
-    { id: "l_hamstring", name: "המסטרינג במכונה", sets: 3, range: [10, 15], muscle: "רגליים", compound: false },
-    { id: "l_calves", name: "תאומים", sets: 3, range: [10, 20], muscle: "רגליים", compound: false },
+    { id: "l_legpress", name: "לחיצת רגליים במכונה", sets: 3, range: [6, 10], muscle: "רגליים", compound: true },
+    { id: "l_quad", name: "ארבע ראשי במכונה", sets: 3, range: [6, 10], muscle: "רגליים", compound: false },
+    { id: "l_hamstring", name: "המסטרינג במכונה", sets: 3, range: [6, 10], muscle: "רגליים", compound: false },
+    { id: "l_calves", name: "תאומים", sets: 3, range: [6, 10], muscle: "רגליים", compound: false },
     ABS("legs")
   ]},
   upper: { title: "Upper", subtitle: "2 חזה · 2 גב · כתפיים · ידיים", exercises: [
     { id: "u_inc_smith", name: "לחיצת חזה עליון בסמית' משין (חזה 1)", sets: 3, range: [6, 10], muscle: "חזה", compound: true },
     { id: "u_pullup", name: "מתח עם משקל (גב 1)", sets: 3, range: [6, 10], muscle: "גב", compound: true },
-    { id: "u_fly", name: "פרפר בכבלים / מכונה (חזה 2)", sets: 3, range: [10, 15], muscle: "חזה", compound: false },
-    { id: "u_row", name: "חתירה (גב 2)", sets: 3, range: [8, 12], muscle: "גב", compound: true },
-    { id: "u_lat", name: "הרחקות כתפיים", sets: 3, range: [12, 20], muscle: "כתפיים", compound: false },
-    { id: "u_tri_v", name: "לחיצה עם מוט V / מעל הראש (יד אחורית)", sets: 3, range: [10, 15], muscle: "ידיים", compound: false },
-    { id: "u_bi_curl", name: "כפיפות בייספס (עמידה / Spider Curl)", sets: 2, range: [8, 12], muscle: "ידיים", compound: false },
-    { id: "u_bi_hammer", name: "פטישים (משקולות / חבל)", sets: 2, range: [8, 12], muscle: "ידיים", compound: false },
+    { id: "u_fly", name: "פרפר בכבלים / מכונה (חזה 2)", sets: 3, range: [6, 10], muscle: "חזה", compound: false },
+    { id: "u_row", name: "חתירה (גב 2)", sets: 3, range: [6, 10], muscle: "גב", compound: true },
+    { id: "u_lat", name: "הרחקות כתפיים", sets: 3, range: [6, 10], muscle: "כתפיים", compound: false },
+    { id: "u_tri_v", name: "לחיצה עם מוט V / מעל הראש (יד אחורית)", sets: 3, range: [6, 10], muscle: "ידיים", compound: false },
+    { id: "u_bi_curl", name: "כפיפות בייספס (עמידה / Spider Curl)", sets: 2, range: [6, 10], muscle: "ידיים", compound: false },
+    { id: "u_bi_hammer", name: "פטישים (משקולות / חבל)", sets: 2, range: [6, 10], muscle: "ידיים", compound: false },
     ABS("upper")
   ]}
 };
@@ -355,8 +345,8 @@ function setWeight(ex, kg, bodyweight) {
 // ===== עזרי תצוגה =====
 const app = document.getElementById("app");
 const sheetRoot = document.getElementById("sheetRoot");
-let screen = "dashboard";       // dashboard | focus | rest | finish
-let clockTimer = null, restTimer = null;
+let screen = "dashboard";       // dashboard | day | focus | finish
+let clockTimer = null;
 let lastFinish = null;
 let weekOffset = 0; // 0 = השבוע הנוכחי, שלילי = שבועות קודמים
 
@@ -375,7 +365,7 @@ function weightText(entry) {
 function prevSets(ex) {
   const key = weightKey(ex);
   for (let i = state.sessions.length - 1; i >= 0; i--) {
-    const sets = state.sessions[i].sets.filter(s => s.key === key);
+    const sets = (state.sessions[i].sets || []).filter(s => s.key === key);
     if (sets.length) return sets;
   }
   return [];
@@ -387,7 +377,7 @@ function prevText(ex) {
   const wTxt = w.bodyweight ? (w.kg === 0 ? "גוף" : "גוף +" + fmtKg(w.kg)) : fmtKg(w.kg);
   return "קודם: " + wTxt + " × " + sets.map(s => s.reps).join(", ");
 }
-function sessionVolume(sess) { return sess.sets.reduce((a, s) => a + s.kg * s.reps, 0); }
+function sessionVolume(sess) { return (sess.sets || []).reduce((a, s) => a + s.kg * s.reps, 0); }
 // ===== דשבורד =====
 function renderDashboard() {
   screen = "dashboard"; stopTimers();
@@ -426,7 +416,7 @@ function renderDashboard() {
   }
   // התאוששות: אחוז לפי שעות מאז האימון האחרון של הקבוצה (72 שעות = מלא)
   const lastMuscle = {};
-  for (const s of state.sessions) for (const set of s.sets) {
+  for (const s of state.sessions) for (const set of (s.sets || [])) {
     const ex = EX_BY_KEY[set.key]; if (!ex) continue;
     const t = new Date(set.at).getTime();
     if (!lastMuscle[ex.muscle] || t > lastMuscle[ex.muscle]) lastMuscle[ex.muscle] = t;
@@ -502,9 +492,10 @@ function renderDay(key) {
   let body = "";
   if (st.type === "workout") {
     body = st.sessions.map(sess => {
+      const sessIdx = state.sessions.indexOf(sess);
       const mins = Math.max(1, Math.round((new Date(sess.finishedAt) - new Date(sess.startedAt)) / 60000));
       const groups = [];
-      for (const set of sess.sets) {
+      for (const set of (sess.sets || [])) {
         let g = groups.find(x => x.key === set.key && x.exIdx === set.exIdx);
         if (!g) { g = { key: set.key, exIdx: set.exIdx, sets: [] }; groups.push(g); }
         g.sets.push(set);
@@ -516,32 +507,68 @@ function renderDay(key) {
           "סט " + (i + 1) + ": " + (set.bodyweight ? (set.kg === 0 ? "משקל גוף" : "גוף +" + fmtKg(set.kg) + " ק״ג") : fmtKg(set.kg) + " ק״ג") + " × " + set.reps).join("<br>");
         return `<div class="hist-ex">${ex ? exImg(ex) : ""}<span><b>${esc(name)}</b><br><small>${lines}</small></span></div>`;
       }).join("");
+      if (sess.backfilled) {
+        return `<section class="day-card">
+          <h2>${ROUTINE[sess.day] ? ROUTINE[sess.day].title : sess.day}</h2>
+          <p>אימון שנוסף בדיעבד, בלי פירוט סטים.</p>
+          <button class="ghost-btn" style="margin-top:12px" onclick="removeBackfill(${sessIdx}, '${key}')">הסר אימון בדיעבד</button>
+        </section>`;
+      }
       return `<section class="day-card">
         <h2>${ROUTINE[sess.day] ? ROUTINE[sess.day].title : sess.day}</h2>
-        <p>${mins} דק׳ · ${sess.sets.length} סטים · נפח ${sessionVolume(sess).toLocaleString("he-IL")} ק״ג</p>
+        <p>${mins} דק׳ · ${(sess.sets || []).length} סטים · נפח ${sessionVolume(sess).toLocaleString("he-IL")} ק״ג</p>
         <div style="margin-top:8px">${exHtml}</div>
       </section>`;
     }).join("");
   } else if (st.type === "rest") {
     body = `<section class="day-card" style="text-align:center;padding:34px 20px">
       <div style="font-size:2.6rem">🌙</div><h2>יום מנוחה</h2>
-      <p>לא היה אימון ביום הזה. מנוחה היא חלק מהתוכנית.</p></section>`;
+      <p>לא היה אימון רשום ביום הזה. מנוחה היא חלק מהתוכנית.</p>
+      <button class="ghost-btn" style="margin-top:16px" onclick="openBackfill('${key}')">הוסף אימון בדיעבד</button></section>`;
   } else if (st.type === "today") {
     body = st.plannedDay
       ? `<section class="day-card"><h2>היום: ${ROUTINE[st.plannedDay].title}</h2>
          <p>${ROUTINE[st.plannedDay].subtitle} · ${ROUTINE[st.plannedDay].exercises.length} תרגילים. עוד לא התאמנת היום.</p>
-         <button class="cta" onclick="startWorkout('${st.plannedDay}')">התחל אימון</button></section>`
-      : `<section class="day-card"><h2>השבוע הושלם 🎉</h2><p>כל ארבעת האימונים נעשו השבוע. היום אפשר לנוח, או להתחיל סבב חדש מהמסך הראשי.</p></section>`;
+         <button class="cta" onclick="startWorkout('${st.plannedDay}')">התחל אימון</button>
+         <button class="ghost-btn" style="margin-top:12px" onclick="openBackfill('${key}')">כבר התאמנתי היום, הוסף בדיעבד</button></section>`
+      : `<section class="day-card"><h2>השבוע הושלם 🎉</h2><p>כל ארבעת האימונים נעשו השבוע. היום אפשר לנוח, או להתחיל סבב חדש מהמסך הראשי.</p>
+         <button class="ghost-btn" style="margin-top:12px" onclick="openBackfill('${key}')">הוסף אימון בדיעבד</button></section>`;
   } else {
     body = st.plannedDay
-      ? `<section class="day-card"><h2>מתוכנן: ${ROUTINE[st.plannedDay].title}</h2>
+      ? `<section class="day-card"><h2>אין נתונים / מתוכנן: ${ROUTINE[st.plannedDay].title}</h2>
          <p>${ROUTINE[st.plannedDay].subtitle} · לפי הסדר שלך: Push ו-Pull בכל סדר, רגליים שלישי, Upper בסוף. הימים יכולים לזוז.</p></section>`
-      : `<section class="day-card"><h2>עוד אין תוכנית</h2><p>האימון ליום הזה ייקבע לפי מה שתעשה עד אז.</p></section>`;
+      : `<section class="day-card"><h2>אין נתונים / מתוכנן</h2><p>האימון ליום הזה ייקבע לפי מה שתעשה עד אז.</p></section>`;
   }
   app.innerHTML = `
     <button class="back-btn" onclick="renderDashboard()">→ חזרה</button>
     <h1 class="dash-title">${title}</h1>
     ${body}`;
+}
+
+// ===== מילוי בדיעבד =====
+function openBackfill(key) {
+  const buttons = ORDER.map(d =>
+    `<button class="overview-item" onclick="addBackfill('${key}', '${d}')">
+      <span class="st">+</span>
+      <span>${ROUTINE[d].title}<br><small>${ROUTINE[d].subtitle}</small></span>
+    </button>`).join("");
+  openSheet(`<h3>איזה אימון עשית?</h3><p>האימון יירשם ליום הזה בלי פירוט סטים, וייספר בהיסטוריה ובהצעת האימון הבא.</p>
+    <div style="margin-top:10px">${buttons}</div>
+    <button class="ghost-btn" style="margin-top:16px" onclick="closeSheet()">ביטול</button>`);
+}
+function addBackfill(key, day) {
+  if (key > dateKey(new Date()) || !ORDER.includes(day)) return;
+  const d = parseDateKey(key); d.setHours(12, 0, 0, 0);
+  const at = d.toISOString();
+  state.sessions.push({ day, startedAt: at, finishedAt: at, sets: [], suggestions: [], backfilled: true });
+  state.sessions.sort((a, b) => new Date(a.finishedAt) - new Date(b.finishedAt));
+  save(); closeSheet(); renderDay(key);
+}
+function removeBackfill(idx, key) {
+  const sess = state.sessions[idx];
+  if (!sess || !sess.backfilled) return;
+  state.sessions.splice(idx, 1);
+  save(); renderDay(key);
 }
 
 function exportBackup() {
@@ -567,7 +594,6 @@ function curEx() { const a = state.active; return ROUTINE[a.day].exercises[a.exI
 
 function stopTimers() {
   if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
-  if (restTimer) { clearInterval(restTimer); restTimer = null; }
 }
 
 function renderFocus() {
@@ -709,7 +735,7 @@ function saveSet() {
   a.sets.push({ exIdx: a.exIdx, exId: ex.id, key: weightKey(ex), kg: entry.kg, bodyweight: entry.bodyweight, reps: repsValue, at: new Date().toISOString() });
   closeSheet();
   if (a.setIdx < ex.sets - 1) {
-    a.setIdx++; save(); renderRest(ex.compound ? 90 : 60);
+    a.setIdx++; save(); renderFocus();
   } else {
     if (!a.doneEx.includes(a.exIdx)) a.doneEx.push(a.exIdx);
     save(); openSuggestion();
@@ -728,11 +754,11 @@ function openSuggestion() {
   let icon = "💪", title = "", body = "", buttons = "";
   if (sug.type === "up") {
     icon = "🚀"; title = "הגיע הזמן לעלות משקל";
-    body = `כל הסטים הגיעו ל־${ex.range[1]} חזרות עם ${esc(weightText(entry))}.`;
+    body = `הסט הראשון היה ${repsList[0]} חזרות, מעל היעד ${ex.range[0]}–${ex.range[1]}, עם ${esc(weightText(entry))}.`;
     buttons = sug.options.map(o => `<button class="cta" style="margin-top:10px" onclick="acceptSuggestion(${o})">אשר: ${entry.bodyweight ? "גוף +" + fmtKg(cleanKg(entry.kg + o)) : fmtKg(cleanKg(entry.kg + o)) + " ק״ג"} (+${o})</button>`).join("");
   } else if (sug.type === "add") {
     icon = "🚀"; title = "מוכן להוסיף משקל";
-    body = `כל הסטים הגיעו ל־${ex.range[1]} חזרות במשקל גוף בלבד.`;
+    body = `הסט הראשון היה ${repsList[0]} חזרות במשקל גוף בלבד, מעל היעד ${ex.range[0]}–${ex.range[1]}.`;
     buttons = sug.options.map(o => `<button class="cta" style="margin-top:10px" onclick="acceptSuggestion(${o})">אשר: גוף +${fmtKg(o)} ק״ג</button>`).join("");
   } else if (sug.type === "down") {
     icon = "🎯"; title = "כדאי להוריד קצת";
@@ -785,38 +811,6 @@ function jumpTo(i) {
   save(); renderFocus();
 }
 
-// ===== מנוחה =====
-let restLeft = 0, restTotal = 0;
-function renderRest(seconds) {
-  screen = "rest"; stopTimers();
-  restTotal = seconds; restLeft = seconds;
-  const a = state.active, ex = curEx();
-  app.innerHTML = `
-    <div class="focus-top"><span>${ROUTINE[a.day].title} · מנוחה</span><span class="clock" id="clock">0:00</span></div>
-    <div class="ring" id="ring" style="--p:0"><div class="ring-in"><div><b id="restNum">${fmtClock(restLeft)}</b><span>מנוחה</span></div></div></div>
-    <div class="next-line">הבא: <b>${esc(ex.name)}</b> · סט ${a.setIdx + 1} מתוך ${ex.sets} · ${esc(weightText(getWeight(ex)))}</div>
-    <div class="rest-btns">
-      <button onclick="addRest(30)">+30 שניות</button>
-      <button class="primary" onclick="endRest()">דלג לסט הבא</button>
-    </div>`;
-  const started = new Date(a.startedAt).getTime();
-  const tickClock = () => { const el = document.getElementById("clock"); if (el) el.textContent = fmtClock((Date.now() - started) / 1000); };
-  tickClock(); clockTimer = setInterval(tickClock, 1000);
-  restTimer = setInterval(() => {
-    restLeft--;
-    const num = document.getElementById("restNum"), ring = document.getElementById("ring");
-    if (num) num.textContent = fmtClock(restLeft);
-    if (ring) ring.style.setProperty("--p", String(Math.min(100, (1 - restLeft / restTotal) * 100)));
-    if (restLeft <= 0) {
-      stopTimers();
-      try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (_) {}
-      renderFocus();
-    }
-  }, 1000);
-}
-function addRest(sec) { restLeft += sec; restTotal += sec; const n = document.getElementById("restNum"); if (n) n.textContent = fmtClock(restLeft); }
-function endRest() { stopTimers(); renderFocus(); }
-
 // ===== סיום =====
 function finishWorkout() {
   const a = state.active;
@@ -827,7 +821,7 @@ function finishWorkout() {
   const seen = new Set();
   for (const set of a.sets) {
     if (seen.has(set.key) || set.kg === 0) continue;
-    const prevMax = Math.max(0, ...state.sessions.flatMap(s => s.sets.filter(x => x.key === set.key).map(x => x.kg)));
+    const prevMax = Math.max(0, ...state.sessions.flatMap(s => (s.sets || []).filter(x => x.key === set.key).map(x => x.kg)));
     const sessMax = Math.max(...a.sets.filter(x => x.key === set.key).map(x => x.kg));
     if (prevMax > 0 && sessMax > prevMax) {
       const ex = EX_BY_KEY[set.key];
