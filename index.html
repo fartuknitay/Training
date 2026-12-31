@@ -217,13 +217,18 @@
   .vol-bar i{display:block;height:100%;border-radius:99px}
   .vol-row .vv{width:78px;text-align:left;color:var(--muted);font-weight:700;font-size:11px;font-variant-numeric:tabular-nums;flex:none}
   .prog-empty{color:var(--muted);font-size:12.5px;line-height:1.6;padding:4px 0 2px}
+  .quick-row{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:16px}
+  .quick-btn{border:0;border-radius:17px;padding:17px 8px;font-weight:900;font-size:1.02rem;background:var(--green);color:#fff}
+  .quick-btn.done{background:var(--done-bg);color:var(--done-ink);border:1.5px solid var(--done-line)}
+  .detail-btn{border:1.5px solid var(--line);border-radius:17px;padding:17px 8px;font-weight:900;font-size:1.02rem;background:var(--card);color:var(--indigo)}
+  .detail-btn:disabled,.quick-btn:disabled{opacity:.45}
   .back-today{display:inline-block;margin-bottom:10px;background:none;border:0;color:var(--indigo);font-weight:800;font-size:13px;font-family:inherit;padding:0}
 </style>
 </head>
 <body>
 <div class="wrap" id="app" aria-live="polite"></div>
 <div id="sheetRoot"></div>
-<footer>גרסה 4.2 · התקדמות ומחיקת אימון</footer>
+<footer>גרסה 4.3 · סימון מהיר ותיקונים</footer>
 <script>
 "use strict";
 const STORAGE_KEY = "nitay_workout_v3";
@@ -239,7 +244,8 @@ const WEIGHT_ALIASES = {
   u_lat: "p_lat",
   u_bi_curl: "pl_curl",
   u_bi_hammer: "pl_hammer",
-  abs_pull: "abs", abs_legs: "abs", abs_upper: "abs"
+  abs_push: "abs", abs_pull: "abs", abs_legs: "abs", abs_upper: "abs",
+  u_tri_v: "p_vbar"
 };
 const BODYWEIGHT_IDS = new Set(["p_dips", "p_pushup_front", "pl_pullup", "u_pullup"]);
 
@@ -260,7 +266,8 @@ function suggestWeight(opts) {
   }
   if (first < lo) {
     if (bodyweight && kg === 0) return { type: "stay", options: [0], reason: "bodyweight-below" };
-    return { type: "down", options: compound ? [-2.5, -5] : [-2.5], reason: "first-below" };
+    const opts = (compound ? [-2.5, -5] : [-2.5]).filter(o => kg + o >= 0);
+    return { type: "down", options: opts.length ? opts : [-kg], reason: "first-below" };
   }
   return { type: "stay", options: [0], reason: "in-range" };
 }
@@ -276,13 +283,14 @@ function sessionsOnDate(sessions, key) {
   return (sessions || []).filter(s => s.finishedAt && dateKey(s.finishedAt) === key);
 }
 function doneThisWeek(sessions, now) {
-  const ws = startOfWeek(now || new Date());
+  const nowD = now || new Date();
+  const ws = startOfWeek(nowD);
   const we = new Date(ws); we.setDate(we.getDate() + 7);
   const done = new Set();
   for (const s of sessions || []) {
     if (!s.finishedAt) continue;
     const t = new Date(s.finishedAt);
-    if (t >= ws && t < we && ORDER.includes(s.day)) done.add(s.day);
+    if (t >= ws && t < we && t <= nowD && ORDER.includes(s.day)) done.add(s.day);
   }
   return ORDER.filter(d => done.has(d));
 }
@@ -309,6 +317,7 @@ function nextWorkoutDay(sessions, now) {
 }
 // מצב יום בלוח: workout | rest (עבר בלי אימון) | today (היום, עוד לא) | future
 function dayState(sessions, key, todayKey, plannedDay) {
+  if (key > todayKey) return { type: "future", sessions: [], plannedDay: plannedDay || null };
   const daySessions = sessionsOnDate(sessions, key);
   if (daySessions.length) return { type: "workout", sessions: daySessions };
   if (key < todayKey) return { type: "rest", sessions: [] };
@@ -323,14 +332,27 @@ function cleanKg(v) {
 function fmtKg(kg) { return Number.isInteger(kg) ? String(kg) : kg.toFixed(1); }
 function sessionTime(s) { const t = s && s.finishedAt ? new Date(s.finishedAt).getTime() : NaN; return Number.isFinite(t) ? t : -Infinity; }
 // האימון האחרון: לפי תאריך/שעה של האימון, ובשוויון האחרון שנוסף מנצח.
-function lastSession(sessions) {
+function lastSession(sessions, now) {
+  const nowMs = now ? new Date(now).getTime() : Date.now();
   let best = null, bestT = -Infinity, bestI = -1;
   (sessions || []).forEach((s, i) => {
     const t = sessionTime(s);
-    if (t === -Infinity) return;
+    if (t === -Infinity || t > nowMs) return;
     if (t > bestT || (t === bestT && i > bestI)) { best = s; bestT = t; bestI = i; }
   });
   return best;
+}
+// כפילויות של אותו סוג באותו יום נספרות פעם אחת בסטטיסטיקה (המפורט ביותר מנצח).
+function dedupeSessions(sessions) {
+  const byKey = new Map();
+  (sessions || []).forEach((s, i) => {
+    const t = sessionTime(s); if (t === -Infinity || !s.day) return;
+    const k = dateKey(s.finishedAt) + "|" + s.day;
+    const score = (s.sets || []).length * 100 + (s.checked || []).length;
+    const cur = byKey.get(k);
+    if (!cur || score > cur.score || (score === cur.score && i > cur.i)) byKey.set(k, { s, score, i });
+  });
+  return [...byKey.values()].sort((a, b) => a.i - b.i).map(x => x.s);
 }
 // אימון "באמצע" ישן: הסוג כבר הושלם השבוע / השבוע הושלם / התחיל בשבוע קודם.
 function isStaleActive(active, sessions, now) {
@@ -393,16 +415,20 @@ for (const d of ORDER) for (const ex of ROUTINE[d].exercises) EX_BY_KEY[weightKe
 function muscleRecovery(sessions, nowMs) {
   const last = {};
   const touch = (muscle, t) => { if (t && t <= nowMs && (!last[muscle] || t > last[muscle])) last[muscle] = t; };
-  for (const s of sessions || []) {
+  for (const s of dedupeSessions(sessions)) {
+    const tSess = new Date(s.finishedAt).getTime();
+    if (!Number.isFinite(tSess) || tSess > nowMs) continue;
     let touched = false;
     for (const set of (s.sets || [])) {
       const ex = EX_BY_KEY[set.key]; if (!ex) continue;
       const t = new Date(set.at || s.finishedAt).getTime();
       if (Number.isFinite(t)) { touch(ex.muscle, t); touched = true; }
     }
-    if (!touched && ROUTINE[s.day]) {
-      const t = new Date(s.finishedAt).getTime();
-      for (const ex of ROUTINE[s.day].exercises) touch(ex.muscle, t);
+    if (ROUTINE[s.day] && (s.checked || []).length) {
+      for (const idx of s.checked) { const ex = ROUTINE[s.day].exercises[idx]; if (ex) { touch(ex.muscle, tSess); touched = true; } }
+    }
+    if (!touched && ROUTINE[s.day] && !(s.checked || []).length && !(s.sets || []).length) {
+      for (const ex of ROUTINE[s.day].exercises) touch(ex.muscle, tSess);
     }
   }
   const out = {};
@@ -440,16 +466,24 @@ function progressData(sessions, weights, now) {
     const trend = last && prev ? Math.round((last.kg - prev.kg) * 2) / 2 : null;
     const beforeWeek = hist.filter(x => x.t < ws);
     const bestBefore = beforeWeek.length ? Math.max(...beforeWeek.map(x => x.kg)) : null;
-    const pr = !!(bestBefore !== null && last && last.t >= ws && last.t < we && last.kg > bestBefore);
+    const pr = !!(bestBefore !== null && hist.some(x => x.t >= ws && x.t < we && x.t <= now.getTime() && x.kg > bestBefore));
     return { ...l, kg, bw, reps: last ? last.reps : null, trend, pr, logged: !!last, sessions: hist.length };
   });
   const setsByMuscle = {}; for (const m of MUSCLES) setsByMuscle[m] = 0;
-  for (const s of sessions || []) {
+  for (const s of dedupeSessions(sessions)) {
     const t = sessionTime(s);
-    if (t < ws || t >= we) continue;
-    if ((s.sets || []).length) {
-      for (const set of s.sets) { const ex = EX_BY_KEY[set.key]; if (ex) setsByMuscle[ex.muscle]++; }
-    } else if (ROUTINE[s.day]) {
+    if (t < ws || t >= we || t > now.getTime()) continue;
+    const loggedIdx = new Set();
+    for (const set of (s.sets || [])) {
+      const ex = EX_BY_KEY[set.key]; if (ex) setsByMuscle[ex.muscle]++;
+      if (Number.isInteger(set.exIdx)) loggedIdx.add(set.exIdx);
+    }
+    if (ROUTINE[s.day] && (s.checked || []).length) {
+      for (const idx of s.checked) {
+        if (loggedIdx.has(idx)) continue;
+        const ex = ROUTINE[s.day].exercises[idx]; if (ex) setsByMuscle[ex.muscle] += ex.sets;
+      }
+    } else if (ROUTINE[s.day] && !(s.sets || []).length) {
       for (const ex of ROUTINE[s.day].exercises) setsByMuscle[ex.muscle] += ex.sets;
     }
   }
@@ -523,11 +557,38 @@ function exImg(ex, cls) {
 // ===== מצב =====
 function defaultState() { return { weights: {}, weightHistory: {}, sessions: [], active: null, theme: "light" }; }
 function loadState() {
+  const out = defaultState();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) { const p = JSON.parse(raw); return Object.assign(defaultState(), p); }
-  } catch (_) {}
-  return defaultState();
+    if (!raw) return out;
+    const p = JSON.parse(raw);
+    if (!p || typeof p !== "object" || Array.isArray(p)) return out;
+    if (p.weights && typeof p.weights === "object" && !Array.isArray(p.weights)) {
+      for (const [k, v] of Object.entries(p.weights))
+        if (v && typeof v === "object" && Number.isFinite(Number(v.kg)))
+          out.weights[k] = { kg: cleanKg(v.kg), bodyweight: !!v.bodyweight };
+    }
+    // מיגרציית כינויים: בטן Push ויד אחורית Upper חולקים משקל עם השאר.
+    for (const [from, to] of [["abs_push", "abs"], ["u_tri_v", "p_vbar"]]) {
+      if (out.weights[from] && !out.weights[to]) out.weights[to] = out.weights[from];
+      delete out.weights[from];
+    }
+    if (p.weightHistory && typeof p.weightHistory === "object" && !Array.isArray(p.weightHistory))
+      for (const [k, v] of Object.entries(p.weightHistory)) if (Array.isArray(v)) out.weightHistory[k] = v;
+    if (Array.isArray(p.sessions))
+      out.sessions = p.sessions.filter(x => x && typeof x === "object" && ORDER.includes(x.day) && x.finishedAt)
+        .map(x => ({ ...x, sets: Array.isArray(x.sets) ? x.sets.filter(y => y && typeof y === "object") : [],
+                     checked: Array.isArray(x.checked) ? x.checked.filter(n => Number.isInteger(n)) : [],
+                     suggestions: Array.isArray(x.suggestions) ? x.suggestions : [] }));
+    if (p.active && typeof p.active === "object" && ORDER.includes(p.active.day))
+      out.active = { ...p.active, sets: Array.isArray(p.active.sets) ? p.active.sets : [],
+                     doneEx: Array.isArray(p.active.doneEx) ? p.active.doneEx.filter(n => Number.isInteger(n)) : [],
+                     suggestions: Array.isArray(p.active.suggestions) ? p.active.suggestions : [],
+                     exIdx: Number.isInteger(p.active.exIdx) ? p.active.exIdx : 0,
+                     setIdx: Number.isInteger(p.active.setIdx) ? p.active.setIdx : 0 };
+    if (p.theme === "dark" || p.theme === "light") out.theme = p.theme;
+  } catch (_) { return defaultState(); }
+  return out;
 }
 let state = loadState();
 function save() {
@@ -590,7 +651,7 @@ function renderDashboard() {
   // ניקוי אימון פעיל ישן: לא דורס שבוע שהושלם ולא יום שכבר נעשה.
   if (isStaleActive(state.active, state.sessions, now)) { state.active = null; save(); }
   const hour = now.getHours();
-  const greet = hour < 12 ? "בוקר טוב" : hour < 18 ? "צהריים טובים" : "ערב טוב";
+  const greet = hour < 5 ? "לילה טוב" : hour < 12 ? "בוקר טוב" : hour < 18 ? "צהריים טובים" : "ערב טוב";
   const dayNamesFull = ["יום ראשון", "יום שני", "יום שלישי", "יום רביעי", "יום חמישי", "יום שישי", "שבת"];
   const doneWeek = doneThisWeek(state.sessions, now);
   const suggestion = nextWorkoutForWeek(doneWeek);
@@ -599,7 +660,7 @@ function renderDashboard() {
   const weekStart = startOfWeek(now);
   const viewStart = new Date(weekStart); viewStart.setDate(viewStart.getDate() + weekOffset * 7);
   const dayNames = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
-  const workoutDays = new Set(state.sessions.filter(s => s.finishedAt).map(s => new Date(s.finishedAt).toDateString()));
+  const workoutDays = new Set(state.sessions.filter(s => s.finishedAt && sessionTime(s) <= now.getTime()).map(s => new Date(s.finishedAt).toDateString()));
   let weekHtml = "";
   for (let i = 0; i < 7; i++) {
     const d = new Date(viewStart); d.setDate(d.getDate() + i);
@@ -611,9 +672,11 @@ function renderDashboard() {
   const viewEnd = new Date(viewStart); viewEnd.setDate(viewEnd.getDate() + 6);
   const fmtD = d => d.getDate() + "." + (d.getMonth() + 1);
   const weekLabel = weekOffset === 0 ? "השבוע" : fmtD(viewStart) + " – " + fmtD(viewEnd);
-  const weekEnd = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 7);
-  const thisWeek = state.sessions.filter(s => s.finishedAt && new Date(s.finishedAt) >= weekStart && new Date(s.finishedAt) < weekEnd);
-  const weekVolume = thisWeek.reduce((a, s) => a + sessionVolume(s), 0);
+  const viewEndEx = new Date(viewStart); viewEndEx.setDate(viewEndEx.getDate() + 7);
+  const viewedSessions = dedupeSessions(state.sessions)
+    .filter(s => { const t = sessionTime(s); return t >= viewStart.getTime() && t < viewEndEx.getTime() && t <= now.getTime(); });
+  const viewedDone = ORDER.filter(d => viewedSessions.some(s => s.day === d));
+  const weekVolume = viewedSessions.reduce((a, s) => a + sessionVolume(s), 0);
   let streak = 0;
   for (let w = 0; ; w++) {
     const ws = new Date(weekStart); ws.setDate(ws.getDate() - 7 * w);
@@ -658,8 +721,10 @@ function renderDashboard() {
       <p>${nd.subtitle} · ${nd.exercises.length} תרגילים</p>
       <button class="start-btn" onclick="startWorkout('${next}')">התחל אימון</button></section>`;
   }
-  const progressCard = progressHtml(state.sessions, state.weights, now);
-  const volTxt = weekVolume >= 1000 ? (Math.round(weekVolume / 100) / 10) + "<em>טון</em>" : weekVolume.toLocaleString("he-IL") + "<em>ק״ג</em>";
+  const progressNow = weekOffset === 0 ? now : new Date(viewEndEx.getTime() - 1);
+  const progressCard = progressHtml(state.sessions, state.weights, progressNow);
+  const volTxt = weekVolume >= 10000 ? (Math.round(weekVolume / 100) / 10).toLocaleString("he-IL") + "<em>טון</em>"
+    : Math.round(weekVolume).toLocaleString("he-IL") + "<em>ק״ג</em>";
   app.innerHTML = `
     <div class="top"><div><small>${dayNamesFull[now.getDay()]} · ${fmtD(now)}</small><h2>${greet}, ניתאי</h2></div>
       <button class="pill${state.theme === "dark" ? " on" : ""}" onclick="toggleTheme()" aria-label="מצב כהה או בהיר"><span></span></button></div>
@@ -671,12 +736,12 @@ function renderDashboard() {
     <div class="week" aria-label="ימי השבוע">${weekHtml}</div>
     ${hero}
     <div class="stats">
-      <div><b>${doneWeek.length}<em>/4</em></b><span>אימונים השבוע</span></div>
-      <div><b>${volTxt}</b><span>נפח שבועי</span></div>
+      <div><b>${viewedDone.length}<em>/4</em></b><span>${weekOffset === 0 ? "אימונים השבוע" : "אימונים בשבוע הנבחר"}</span></div>
+      <div><b>${volTxt}</b><span>${weekOffset === 0 ? "נפח שבועי" : "נפח בשבוע הנבחר"}</span></div>
       <div><b>${streak}<em>שב׳</em></b><span>רצף</span></div>
     </div>
-    <section class="card"><div class="cardhead"><h4>התאוששות שרירים</h4><span>72 שעות = מלא</span></div>
-      <div class="bodymap">${bodySvg}<div class="legend">${legend}<small>גב ${rec["גב"]}% מאחור, לא נראה מלפנים</small></div></div></section>
+    <section class="card"><div class="cardhead"><h4>התאוששות שרירים</h4><span>היום · 72 שעות = מלא</span></div>
+      <div class="bodymap">${bodySvg}<div class="legend">${legend}</div></div></section>
     ${viewingDay ? "" : progressCard}
     <div class="day-picker" aria-label="בחירת יום ידנית">${picker}</div>
     <button class="ghost-btn" onclick="exportBackup()">⬇ גיבוי נתונים (JSON)</button>`;
@@ -752,6 +817,13 @@ function dayDetailHtml(key, now) {
               "סט " + (i + 1) + ": " + (set.bodyweight ? (set.kg === 0 ? "משקל גוף" : "גוף +" + fmtKg(set.kg) + " ק״ג") : fmtKg(set.kg) + " ק״ג") + " × " + set.reps).join("<br>");
             return `<div class="hist-ex">${ex ? exImg(ex) : ""}<span><b>${esc(ex ? ex.name : g.key)}</b><br><small>${lines}</small></span></div>`;
           }).join("");
+      } else if ((sess.checked || []).length && routine) {
+        inner = `<p>${sess.checked.length} מתוך ${routine.exercises.length} תרגילים סומנו ✓</p>` +
+          sess.checked.slice().sort((x, y) => x - y).map(idx => {
+            const ex = routine.exercises[idx]; if (!ex) return "";
+            const w = getWeight(ex);
+            return `<div class="hist-ex">${exImg(ex)}<span><b>✓ ${esc(ex.name)}</b><br><small>${ex.sets} סטים${w ? " · " + esc(weightText(w)) : ""}</small></span></div>`;
+          }).join("");
       } else {
         inner = `<p>${routine ? routine.subtitle + " · " + routine.exercises.length + " תרגילים" : ""}</p>` +
           (routine ? exerciseListHtml(sess.day) : "");
@@ -803,6 +875,9 @@ function openBackfill(key) {
 }
 function addBackfill(key, day) {
   if (key > dateKey(new Date()) || !ORDER.includes(day)) return;
+  const wk = startOfWeek(parseDateKey(key)).getTime();
+  const dup = state.sessions.some(x => x.day === day && sessionTime(x) >= wk && sessionTime(x) < wk + 7 * 86400e3);
+  if (dup && !confirm("כבר יש " + ROUTINE[day].title + " השבוע. להוסיף בכל זאת?")) return;
   const d = parseDateKey(key); d.setHours(12, 0, 0, 0);
   const at = d.toISOString();
   // בלי מיון: סדר ההוספה נשמר כטיי-ברייק לאימון האחרון.
@@ -840,7 +915,8 @@ function exportBackup() {
 // ===== אימון =====
 function startWorkout(day) {
   if (isStaleActive(state.active, state.sessions, new Date())) state.active = null;
-  if (state.active && state.active.day !== day && state.active.sets.length &&
+  if (state.active && state.active.day === day) { renderFocus(); return; }
+  if (state.active && state.active.day !== day && (state.active.sets.length || (state.active.doneEx || []).length) &&
       !confirm("יש אימון " + ROUTINE[state.active.day].title + " באמצע. להתחיל חדש ולוותר עליו?")) return;
   state.active = { day, startedAt: new Date().toISOString(), exIdx: 0, setIdx: 0, sets: [], doneEx: [], suggestions: [] };
   save(); renderFocus();
@@ -884,7 +960,7 @@ function renderFocus() {
     </div>`;
   } else {
     weightHtml = `<div class="weight-card">
-      <div class="label">${entry.bodyweight ? "משקל נוסף על הגוף" : "משקל נוכחי"}</div>
+      <div class="label">${entry.bodyweight ? "משקל נוסף קבוע על הגוף" : "משקל קבוע · נשמר לפעם הבאה"}</div>
       <div class="weight-value">${entry.bodyweight && entry.kg === 0 ? "משקל גוף" : fmtKg(entry.kg) + " <small>ק״ג</small>"}</div>
       <div class="w-btns">
         <button class="up" onclick="bumpWeight(5)" aria-label="הוסף 5 קילו">+5</button>
@@ -909,7 +985,11 @@ function renderFocus() {
     ${prev ? `<div class="prev-line">${esc(prev)}</div>` : ""}
     <div class="set-dots">${dots}</div>
     ${weightHtml}
-    <button class="cta" ${entry ? "" : "disabled"} onclick="openRepsSheet()">סיימתי סט ✓</button>
+    <div class="quick-row">
+      <button class="quick-btn${a.doneEx.includes(a.exIdx) ? " done" : ""}" ${entry ? "" : "disabled"} onclick="toggleCheckExercise()">${a.doneEx.includes(a.exIdx) ? "✓ נעשה · בטל סימון" : "סמן שעשיתי ✓"}</button>
+      <button class="detail-btn" ${entry && !a.doneEx.includes(a.exIdx) ? "" : "disabled"} onclick="openRepsSheet()">רשום סט + חזרות</button>
+    </div>
+    <button class="ghost-btn" style="margin-top:10px" onclick="finishWorkout()">סיים אימון</button>
     <div class="next-line">${nextEx ? "הבא: <b>" + esc(nextEx.name) + "</b>" : "זה התרגיל האחרון"}</div>
     <div class="focus-nav">
       <button onclick="moveExercise(-1)" ${a.exIdx === 0 ? "disabled" : ""}>→ הקודם</button>
@@ -942,6 +1022,26 @@ function bumpWeight(delta) {
   if (!entry) return;
   setWeight(ex, entry.kg + delta, entry.bodyweight);
   renderFocus();
+}
+function toggleCheckExercise() {
+  const a = state.active, ex = curEx();
+  if (!getWeight(ex)) return;
+  if (a.doneEx.includes(a.exIdx)) {
+    // ביטול סימון = התחלה נקייה של התרגיל, בלי סטים כפולים.
+    a.doneEx = a.doneEx.filter(i => i !== a.exIdx);
+    a.sets = a.sets.filter(x => x.exIdx !== a.exIdx);
+    a.suggestions = (a.suggestions || []).filter(x => x.exIdx !== a.exIdx);
+    a.setIdx = 0; save(); renderFocus(); return;
+  }
+  a.doneEx.push(a.exIdx); save();
+  const nextIdx = ROUTINE[a.day].exercises.findIndex((e, i) => i > a.exIdx && !a.doneEx.includes(i));
+  if (nextIdx === -1) {
+    if (a.doneEx.length >= ROUTINE[a.day].exercises.length) { finishWorkout(); return; }
+    const firstOpen = ROUTINE[a.day].exercises.findIndex((e, i) => !a.doneEx.includes(i));
+    a.exIdx = firstOpen;
+  } else a.exIdx = nextIdx;
+  a.setIdx = Math.min(a.sets.filter(x => x.exIdx === a.exIdx).length, ROUTINE[a.day].exercises[a.exIdx].sets - 1);
+  save(); renderFocus();
 }
 function moveExercise(dir) {
   const a = state.active;
@@ -991,6 +1091,7 @@ function setReps(v) {
 
 function saveSet() {
   const a = state.active, ex = curEx(), entry = getWeight(ex);
+  if (!entry || a.doneEx.includes(a.exIdx)) { closeSheet(); return; }
   a.sets.push({ exIdx: a.exIdx, exId: ex.id, key: weightKey(ex), kg: entry.kg, bodyweight: entry.bodyweight, reps: repsValue, at: new Date().toISOString() });
   closeSheet();
   if (a.setIdx < ex.sets - 1) {
@@ -1006,7 +1107,8 @@ function openSuggestion() {
   const a = state.active, ex = curEx(), entry = getWeight(ex);
   const repsList = a.sets.filter(s => s.exIdx === a.exIdx).map(s => s.reps);
   const sug = suggestWeight({ repsList, range: ex.range, kg: entry.kg, bodyweight: entry.bodyweight, compound: ex.compound });
-  a.suggestions.push({ exId: ex.id, name: ex.name, type: sug.type, options: sug.options, kg: entry.kg, bodyweight: entry.bodyweight });
+  a.suggestions = (a.suggestions || []).filter(x => x.exIdx !== a.exIdx);
+  a.suggestions.push({ exIdx: a.exIdx, exId: ex.id, name: ex.name, type: sug.type, options: sug.options, kg: entry.kg, bodyweight: entry.bodyweight });
   save();
   const isLast = a.exIdx >= ROUTINE[a.day].exercises.length - 1;
   const nextLabel = isLast ? "לסיכום האימון" : "לתרגיל הבא";
@@ -1037,8 +1139,10 @@ function openSuggestion() {
     <button class="ghost-btn" style="margin-top:12px" onclick="nextAfterSuggestion()">${sug.type === "stay" ? nextLabel : "השאר ככה · " + nextLabel}</button>`);
 }
 function acceptSuggestion(delta) {
-  const ex = curEx(), entry = getWeight(ex);
+  const a = state.active, ex = curEx(), entry = getWeight(ex);
   setWeight(ex, entry.kg + delta, entry.bodyweight || isBodyweight(ex));
+  const sug = (a.suggestions || []).find(x => x.exIdx === a.exIdx);
+  if (sug) { sug.accepted = true; sug.newKg = cleanKg(entry.kg + delta); sug.delta = delta; save(); }
   nextAfterSuggestion();
 }
 function nextAfterSuggestion() {
@@ -1074,6 +1178,10 @@ function jumpTo(i) {
 function finishWorkout() {
   const a = state.active;
   if (!a) { renderDashboard(); return; }
+  if (!(a.sets || []).length && !(a.doneEx || []).length) {
+    if (!confirm("לא סימנת שום תרגיל. לסגור את האימון בלי לשמור?")) return;
+    state.active = null; save(); renderDashboard(); return;
+  }
   const finishedAt = new Date().toISOString();
   // שיאים: משקל גבוה מכל מה שנרשם בעבר לאותו תרגיל
   const prs = [];
@@ -1088,7 +1196,7 @@ function finishWorkout() {
     }
     seen.add(set.key);
   }
-  const sess = { day: a.day, startedAt: a.startedAt, finishedAt, sets: a.sets, suggestions: a.suggestions };
+  const sess = { day: a.day, startedAt: a.startedAt, finishedAt, sets: a.sets, checked: (a.doneEx || []).slice(), suggestions: a.suggestions };
   state.sessions.push(sess);
   state.active = null;
   save();
@@ -1102,6 +1210,7 @@ function renderFinish() {
   const mins = Math.max(1, Math.round((new Date(sess.finishedAt) - new Date(sess.startedAt)) / 60000));
   const volume = sessionVolume(sess);
   const sugLines = (sess.suggestions || []).filter(s => s.type !== "stay").map(s => {
+    if (s.accepted) return `<div class="suggest-line"><b>${esc(s.name)}</b> — עודכן ל־${s.bodyweight ? "גוף +" + fmtKg(s.newKg) : fmtKg(s.newKg) + " ק״ג"} ✓</div>`;
     const txt = s.type === "down" ? "להוריד משקל" : "להעלות משקל";
     return `<div class="suggest-line"><b>${esc(s.name)}</b> — ${txt} בפעם הבאה (${s.options.map(o => (o > 0 ? "+" : "") + o).join(" / ")} ק״ג)</div>`;
   }).join("");
@@ -1113,7 +1222,7 @@ function renderFinish() {
     </div>
     <div class="summary-grid">
       <div class="mini"><span>זמן</span><b>${mins} דק׳</b></div>
-      <div class="mini"><span>סטים</span><b>${sess.sets.length}</b></div>
+      <div class="mini"><span>תרגילים</span><b>${(sess.checked || []).length}<em>/${ROUTINE[sess.day].exercises.length}</em></b></div>
       <div class="mini"><span>נפח</span><b>${volume.toLocaleString("he-IL")}</b></div>
     </div>
     ${prs.map(p => `<div class="pr-line">★ שיא אישי חדש: ${esc(p.name)} — ${p.bodyweight ? "גוף +" + fmtKg(p.kg) : fmtKg(p.kg) + " ק״ג"}</div>`).join("")}
