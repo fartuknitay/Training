@@ -191,12 +191,19 @@
   .row b{font-size:14px}
   .row span{color:var(--muted)}
   .row.dim span:first-child{color:var(--ink);opacity:.8}
+  .week .day.selected{outline:2.5px solid var(--indigo);outline-offset:1px}
+  .discard-btn{display:block;margin:10px auto 0;background:none;border:0;color:rgba(255,255,255,.85);font-weight:700;font-size:12.5px;text-decoration:underline;font-family:inherit}
+  .day-hero{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:18px;margin-bottom:14px;box-shadow:var(--shadow)}
+  .day-hero .tag{font-size:11px;font-weight:800;color:var(--indigo);letter-spacing:.04em}
+  .day-hero h2{font-size:30px;letter-spacing:-.03em;font-weight:900;margin:3px 0}
+  .day-hero p{color:var(--muted);font-size:12.5px;margin:0 0 8px;line-height:1.55}
+  .back-today{display:inline-block;margin-bottom:10px;background:none;border:0;color:var(--indigo);font-weight:800;font-size:13px;font-family:inherit;padding:0}
 </style>
 </head>
 <body>
 <div class="wrap" id="app" aria-live="polite"></div>
 <div id="sheetRoot"></div>
-<footer>גרסה 4.0 · מפת גוף</footer>
+<footer>גרסה 4.1 · תיקוני לוגיקה</footer>
 <script>
 "use strict";
 const STORAGE_KEY = "nitay_workout_v3";
@@ -294,6 +301,27 @@ function cleanKg(v) {
   return Math.max(0, n);
 }
 function fmtKg(kg) { return Number.isInteger(kg) ? String(kg) : kg.toFixed(1); }
+function sessionTime(s) { const t = s && s.finishedAt ? new Date(s.finishedAt).getTime() : NaN; return Number.isFinite(t) ? t : -Infinity; }
+// האימון האחרון: לפי תאריך/שעה של האימון, ובשוויון האחרון שנוסף מנצח.
+function lastSession(sessions) {
+  let best = null, bestT = -Infinity, bestI = -1;
+  (sessions || []).forEach((s, i) => {
+    const t = sessionTime(s);
+    if (t === -Infinity) return;
+    if (t > bestT || (t === bestT && i > bestI)) { best = s; bestT = t; bestI = i; }
+  });
+  return best;
+}
+// אימון "באמצע" ישן: הסוג כבר הושלם השבוע / השבוע הושלם / התחיל בשבוע קודם.
+function isStaleActive(active, sessions, now) {
+  if (!active || !ORDER.includes(active.day)) return !!active;
+  const done = doneThisWeek(sessions, now);
+  if (done.includes(active.day)) return true;
+  if (nextWorkoutForWeek(done).weekComplete) return true;
+  const started = active.startedAt ? new Date(active.startedAt).getTime() : NaN;
+  if (Number.isFinite(started) && started < startOfWeek(now || new Date()).getTime()) return true;
+  return false;
+}
 // ===== LOGIC END =====
 
 const ABS = day => ({ id: "abs_" + day, name: "אימון בטן", sets: 3, range: [10, 15], muscle: "בטן", compound: false });
@@ -341,16 +369,18 @@ const MUSCLES = ["חזה", "גב", "כתפיים", "ידיים", "רגליים",
 const EX_BY_KEY = {};
 for (const d of ORDER) for (const ex of ROUTINE[d].exercises) EX_BY_KEY[weightKey(ex)] = EX_BY_KEY[weightKey(ex)] || ex;
 // התאוששות: 72 שעות = 100%, לינארי מהאימון האחרון של כל שריר.
-// סופר גם אימונים שמולאו בדיעבד לפי שרירי אותו יום.
+// סופר כל אימון רשום לפי שרירי אותו יום.
 function muscleRecovery(sessions, nowMs) {
   const last = {};
-  const touch = (muscle, t) => { if (t && (!last[muscle] || t > last[muscle])) last[muscle] = t; };
+  const touch = (muscle, t) => { if (t && t <= nowMs && (!last[muscle] || t > last[muscle])) last[muscle] = t; };
   for (const s of sessions || []) {
+    let touched = false;
     for (const set of (s.sets || [])) {
       const ex = EX_BY_KEY[set.key]; if (!ex) continue;
-      touch(ex.muscle, new Date(set.at).getTime());
+      const t = new Date(set.at || s.finishedAt).getTime();
+      if (Number.isFinite(t)) { touch(ex.muscle, t); touched = true; }
     }
-    if (s.backfilled && ROUTINE[s.day]) {
+    if (!touched && ROUTINE[s.day]) {
       const t = new Date(s.finishedAt).getTime();
       for (const ex of ROUTINE[s.day].exercises) touch(ex.muscle, t);
     }
@@ -427,6 +457,7 @@ let screen = "dashboard";       // dashboard | day | focus | finish
 let clockTimer = null;
 let lastFinish = null;
 let weekOffset = 0; // 0 = השבוע הנוכחי, שלילי = שבועות קודמים
+let selectedDayKey = null; // null = היום; אחרת מסך הבית מציג את היום הנבחר
 
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 function fmtClock(sec) {
@@ -442,11 +473,14 @@ function weightText(entry) {
 }
 function prevSets(ex) {
   const key = weightKey(ex);
-  for (let i = state.sessions.length - 1; i >= 0; i--) {
-    const sets = (state.sessions[i].sets || []).filter(s => s.key === key);
-    if (sets.length) return sets;
-  }
-  return [];
+  let best = [], bestT = -Infinity, bestI = -1;
+  state.sessions.forEach((sess, i) => {
+    const sets = (sess.sets || []).filter(s => s.key === key);
+    if (!sets.length) return;
+    const t = sessionTime(sess);
+    if (t > bestT || (t === bestT && i > bestI)) { best = sets; bestT = t; bestI = i; }
+  });
+  return best;
 }
 function prevText(ex) {
   const sets = prevSets(ex);
@@ -460,6 +494,8 @@ function sessionVolume(sess) { return (sess.sets || []).reduce((a, s) => a + s.k
 function renderDashboard() {
   screen = "dashboard"; stopTimers();
   const now = new Date();
+  // ניקוי אימון פעיל ישן: לא דורס שבוע שהושלם ולא יום שכבר נעשה.
+  if (isStaleActive(state.active, state.sessions, now)) { state.active = null; save(); }
   const hour = now.getHours();
   const greet = hour < 12 ? "בוקר טוב" : hour < 18 ? "צהריים טובים" : "ערב טוב";
   const dayNamesFull = ["יום ראשון", "יום שני", "יום שלישי", "יום רביעי", "יום חמישי", "יום שישי", "שבת"];
@@ -477,12 +513,13 @@ function renderDashboard() {
     const key = dateKey(d);
     const isToday = key === dateKey(now);
     const did = workoutDays.has(d.toDateString());
-    weekHtml += `<button class="day${isToday ? " today" : ""}${key > dateKey(now) ? " future" : ""}" onclick="renderDay('${key}')" aria-label="יום ${dayNames[i]} ${d.getDate()}.${d.getMonth() + 1}${did ? ", היה אימון" : ""}"><span>${dayNames[i].replace("׳", "")}</span><b>${d.getDate()}</b><i>${did ? "✓" : isToday ? "•" : ""}</i></button>`;
+    weekHtml += `<button class="day${isToday ? " today" : ""}${key === (selectedDayKey || dateKey(now)) ? " selected" : ""}${key > dateKey(now) ? " future" : ""}" onclick="selectDay('${key}')" aria-label="יום ${dayNames[i]} ${d.getDate()}.${d.getMonth() + 1}${did ? ", היה אימון" : ""}"><span>${dayNames[i].replace("׳", "")}</span><b>${d.getDate()}</b><i>${did ? "✓" : isToday ? "•" : ""}</i></button>`;
   }
   const viewEnd = new Date(viewStart); viewEnd.setDate(viewEnd.getDate() + 6);
   const fmtD = d => d.getDate() + "." + (d.getMonth() + 1);
   const weekLabel = weekOffset === 0 ? "השבוע" : fmtD(viewStart) + " – " + fmtD(viewEnd);
-  const thisWeek = state.sessions.filter(s => s.finishedAt && new Date(s.finishedAt) >= weekStart);
+  const weekEnd = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 7);
+  const thisWeek = state.sessions.filter(s => s.finishedAt && new Date(s.finishedAt) >= weekStart && new Date(s.finishedAt) < weekEnd);
   const weekVolume = thisWeek.reduce((a, s) => a + sessionVolume(s), 0);
   let streak = 0;
   for (let w = 0; ; w++) {
@@ -509,23 +546,27 @@ function renderDashboard() {
   const picker = ORDER.map(d =>
     `<button class="${d === next && !suggestion.weekComplete ? "next" : ""}" onclick="startWorkout('${d}')" aria-label="התחל אימון ${ROUTINE[d].title}">${doneWeek.includes(d) ? "✓ " : ""}${ROUTINE[d].title}<small>${ROUTINE[d].exercises.length} תרגילים</small></button>`
   ).join("");
-  // גיבור: אימון באמצע משולב בשקט, שבוע הושלם = מנוחה בלי דחיפה
+  // גיבור: יום נבחר משנה את מסך הבית; אחרת שבוע הושלם > אימון באמצע > הבא
+  const viewingDay = selectedDayKey && selectedDayKey !== dateKey(now) ? selectedDayKey : null;
   let hero;
-  if (state.active) {
-    const ad = ROUTINE[state.active.day];
-    hero = `<section class="hero"><div class="tag">אימון באמצע</div><h2>${ad.title}</h2>
-      <p>${ad.subtitle} · ${ad.exercises.length} תרגילים</p>
-      <button class="start-btn" onclick="resumeWorkout()">המשך אימון</button></section>`;
+  if (viewingDay) {
+    hero = `<button class="back-today" onclick="selectDay('${dateKey(now)}')">→ חזרה להיום</button>` + dayDetailHtml(viewingDay, now);
   } else if (suggestion.weekComplete) {
     hero = `<section class="hero rest"><div class="tag">השבוע הושלם</div><h2>תנוח 🌙</h2>
       <p>ארבעת האימונים מאחוריך. הסבב הבא מתחיל שבוע הבא, בלי לחץ.</p></section>`;
+  } else if (state.active) {
+    const ad = ROUTINE[state.active.day];
+    hero = `<section class="hero"><div class="tag">אימון באמצע</div><h2>${ad.title}</h2>
+      <p>${ad.subtitle} · ${ad.exercises.length} תרגילים</p>
+      <button class="start-btn" onclick="resumeWorkout()">המשך אימון</button>
+      <button class="discard-btn" onclick="discardActive()">בטל אימון</button></section>`;
   } else {
     hero = `<section class="hero"><div class="tag">${suggestion.completion ? "האימון הבא · השלמה" : "האימון הבא"}</div><h2>${nd.title}</h2>
       <p>${nd.subtitle} · ${nd.exercises.length} תרגילים</p>
       <button class="start-btn" onclick="startWorkout('${next}')">התחל אימון</button></section>`;
   }
   // אימון אחרון
-  const lastSess = state.sessions.filter(s => s.finishedAt).slice().sort((a, b) => new Date(b.finishedAt) - new Date(a.finishedAt))[0];
+  const lastSess = lastSession(state.sessions);
   let lastHtml = "";
   if (lastSess) {
     const ld = new Date(lastSess.finishedAt);
@@ -534,8 +575,9 @@ function renderDashboard() {
     const sets = lastSess.sets || [];
     const mins = lastSess.startedAt && !lastSess.backfilled
       ? Math.max(1, Math.round((ld - new Date(lastSess.startedAt)) / 60000)) : null;
-    const meta = lastSess.backfilled ? "מולא בדיעבד"
-      : [mins ? mins + " דק׳" : "", sets.length + " סטים", sessionVolume(lastSess).toLocaleString("he-IL") + " ק״ג"].filter(Boolean).join(" · ");
+    const meta = sets.length
+      ? [mins ? mins + " דק׳" : "", sets.length + " סטים", sessionVolume(lastSess).toLocaleString("he-IL") + " ק״ג"].filter(Boolean).join(" · ")
+      : (ROUTINE[lastSess.day] ? ROUTINE[lastSess.day].subtitle + " · " + ROUTINE[lastSess.day].exercises.length + " תרגילים" : "");
     const seen = new Set(); const topRows = [];
     for (const set of sets) {
       if (seen.has(set.key)) continue; seen.add(set.key);
@@ -565,14 +607,22 @@ function renderDashboard() {
     </div>
     <section class="card"><div class="cardhead"><h4>התאוששות שרירים</h4><span>72 שעות = מלא</span></div>
       <div class="bodymap">${bodySvg}<div class="legend">${legend}<small>גב ${rec["גב"]}% מאחור, לא נראה מלפנים</small></div></div></section>
-    ${lastHtml}
+    ${viewingDay ? "" : lastHtml}
     <div class="day-picker" aria-label="בחירת יום ידנית">${picker}</div>
     <button class="ghost-btn" onclick="exportBackup()">⬇ גיבוי נתונים (JSON)</button>`;
 }
 
 function moveWeek(dir) {
   weekOffset = Math.min(0, weekOffset + dir);
+  selectedDayKey = null;
   renderDashboard();
+}
+function selectDay(key) {
+  selectedDayKey = key === dateKey(new Date()) ? null : key;
+  renderDashboard();
+}
+function discardActive() {
+  state.active = null; save(); renderDashboard();
 }
 
 // ===== תצוגת יום / היסטוריה =====
@@ -591,79 +641,84 @@ function plannedForFuture(key, now) {
   }
   return null;
 }
-function renderDay(key) {
-  screen = "day"; stopTimers(); closeSheet();
-  const now = new Date();
+function exerciseListHtml(dayKey) {
+  return ROUTINE[dayKey].exercises.map(ex =>
+    `<div class="hist-ex">${exImg(ex)}<span><b>${esc(ex.name)}</b><br><small>${ex.sets} סטים · ${ex.range[0]}–${ex.range[1]} חזרות · ${ex.muscle}</small></span></div>`).join("");
+}
+// תוכן יום בתוך מסך הבית: אותו מסך משתנה, לא נפתח מסך חדש.
+function dayDetailHtml(key, now) {
+  now = now || new Date();
   const d = parseDateKey(key);
   const dayNamesFull = ["יום ראשון", "יום שני", "יום שלישי", "יום רביעי", "יום חמישי", "יום שישי", "יום שבת"];
-  const title = dayNamesFull[d.getDay()] + " · " + d.getDate() + "." + (d.getMonth() + 1) + "." + d.getFullYear();
+  const title = dayNamesFull[d.getDay()] + " · " + d.getDate() + "." + (d.getMonth() + 1);
   const suggestion = nextWorkoutForWeek(doneThisWeek(state.sessions, now));
   const planned = key === dateKey(now) ? (suggestion.weekComplete ? null : suggestion.day) : plannedForFuture(key, now);
   const st = dayState(state.sessions, key, dateKey(now), planned);
-  let body = "";
   if (st.type === "workout") {
-    body = st.sessions.map(sess => {
+    return st.sessions.map(sess => {
       const sessIdx = state.sessions.indexOf(sess);
-      const mins = Math.max(1, Math.round((new Date(sess.finishedAt) - new Date(sess.startedAt)) / 60000));
-      const groups = [];
-      for (const set of (sess.sets || [])) {
-        let g = groups.find(x => x.key === set.key && x.exIdx === set.exIdx);
-        if (!g) { g = { key: set.key, exIdx: set.exIdx, sets: [] }; groups.push(g); }
-        g.sets.push(set);
+      const routine = ROUTINE[sess.day];
+      const sets = sess.sets || [];
+      let inner;
+      if (sets.length) {
+        const mins = Math.max(1, Math.round((new Date(sess.finishedAt) - new Date(sess.startedAt)) / 60000));
+        const groups = [];
+        for (const set of sets) {
+          let g = groups.find(x => x.key === set.key && x.exIdx === set.exIdx);
+          if (!g) { g = { key: set.key, exIdx: set.exIdx, sets: [] }; groups.push(g); }
+          g.sets.push(set);
+        }
+        inner = `<p>${mins} דק׳ · ${sets.length} סטים · נפח ${sessionVolume(sess).toLocaleString("he-IL")} ק״ג</p>` +
+          groups.map(g => {
+            const ex = (routine && routine.exercises[g.exIdx]) || EX_BY_KEY[g.key];
+            const lines = g.sets.map((set, i) =>
+              "סט " + (i + 1) + ": " + (set.bodyweight ? (set.kg === 0 ? "משקל גוף" : "גוף +" + fmtKg(set.kg) + " ק״ג") : fmtKg(set.kg) + " ק״ג") + " × " + set.reps).join("<br>");
+            return `<div class="hist-ex">${ex ? exImg(ex) : ""}<span><b>${esc(ex ? ex.name : g.key)}</b><br><small>${lines}</small></span></div>`;
+          }).join("");
+      } else {
+        inner = `<p>${routine ? routine.subtitle + " · " + routine.exercises.length + " תרגילים" : ""}</p>` +
+          (routine ? exerciseListHtml(sess.day) : "");
       }
-      const exHtml = groups.map(g => {
-        const ex = (ROUTINE[sess.day] && ROUTINE[sess.day].exercises[g.exIdx]) || EX_BY_KEY[g.key];
-        const name = ex ? ex.name : g.key;
-        const lines = g.sets.map((set, i) =>
-          "סט " + (i + 1) + ": " + (set.bodyweight ? (set.kg === 0 ? "משקל גוף" : "גוף +" + fmtKg(set.kg) + " ק״ג") : fmtKg(set.kg) + " ק״ג") + " × " + set.reps).join("<br>");
-        return `<div class="hist-ex">${ex ? exImg(ex) : ""}<span><b>${esc(name)}</b><br><small>${lines}</small></span></div>`;
-      }).join("");
-      if (sess.backfilled) {
-        return `<section class="day-card">
-          <h2>${ROUTINE[sess.day] ? ROUTINE[sess.day].title : sess.day}</h2>
-          <p>אימון שנוסף בדיעבד, בלי פירוט סטים.</p>
-          <button class="ghost-btn" style="margin-top:12px" onclick="removeBackfill(${sessIdx}, '${key}')">הסר אימון בדיעבד</button>
-        </section>`;
-      }
-      return `<section class="day-card">
-        <h2>${ROUTINE[sess.day] ? ROUTINE[sess.day].title : sess.day}</h2>
-        <p>${mins} דק׳ · ${(sess.sets || []).length} סטים · נפח ${sessionVolume(sess).toLocaleString("he-IL")} ק״ג</p>
-        <div style="margin-top:8px">${exHtml}</div>
-      </section>`;
+      const removeBtn = sess.backfilled
+        ? `<button class="ghost-btn" style="margin-top:12px" onclick="removeBackfill(${sessIdx}, '${key}')">הסר אימון</button>` : "";
+      return `<section class="day-hero"><div class="tag">${title}</div>
+        <h2>${routine ? routine.title : sess.day}</h2>${inner}${removeBtn}</section>`;
     }).join("");
-  } else if (st.type === "rest") {
-    body = `<section class="day-card" style="text-align:center;padding:34px 20px">
-      <div style="font-size:2.6rem">🌙</div><h2>יום מנוחה</h2>
-      <p>לא היה אימון רשום ביום הזה. מנוחה היא חלק מהתוכנית.</p>
-      <button class="ghost-btn" style="margin-top:16px" onclick="openBackfill('${key}')">הוסף אימון בדיעבד</button></section>`;
-  } else if (st.type === "today") {
-    body = st.plannedDay
-      ? `<section class="day-card"><h2>היום: ${ROUTINE[st.plannedDay].title}</h2>
-         <p>${ROUTINE[st.plannedDay].subtitle} · ${ROUTINE[st.plannedDay].exercises.length} תרגילים. עוד לא התאמנת היום.</p>
-         <button class="cta" onclick="startWorkout('${st.plannedDay}')">התחל אימון</button>
-         <button class="ghost-btn" style="margin-top:12px" onclick="openBackfill('${key}')">כבר התאמנתי היום, הוסף בדיעבד</button></section>`
-      : `<section class="day-card"><h2>השבוע הושלם 🎉</h2><p>כל ארבעת האימונים נעשו השבוע. היום אפשר לנוח, או להתחיל סבב חדש מהמסך הראשי.</p>
-         <button class="ghost-btn" style="margin-top:12px" onclick="openBackfill('${key}')">הוסף אימון בדיעבד</button></section>`;
-  } else {
-    body = st.plannedDay
-      ? `<section class="day-card"><h2>אין נתונים / מתוכנן: ${ROUTINE[st.plannedDay].title}</h2>
-         <p>${ROUTINE[st.plannedDay].subtitle} · לפי הסדר שלך: Push ו-Pull בכל סדר, רגליים שלישי, Upper בסוף. הימים יכולים לזוז.</p></section>`
-      : `<section class="day-card"><h2>אין נתונים / מתוכנן</h2><p>האימון ליום הזה ייקבע לפי מה שתעשה עד אז.</p></section>`;
   }
-  app.innerHTML = `
-    <button class="back-btn" onclick="renderDashboard()">→ חזרה</button>
-    <h1 class="dash-title">${title}</h1>
-    ${body}`;
+  if (st.type === "rest") {
+    return `<section class="day-hero" style="text-align:center">
+      <div class="tag">${title}</div><div style="font-size:2.4rem;margin:8px 0">🌙</div><h2>יום מנוחה</h2>
+      <p>לא היה אימון ביום הזה. מנוחה היא חלק מהתוכנית.</p>
+      <button class="ghost-btn" style="margin-top:12px" onclick="openBackfill('${key}')">הוסף אימון</button></section>`;
+  }
+  if (st.type === "today") {
+    return st.plannedDay
+      ? `<section class="day-hero"><div class="tag">${title} · היום</div><h2>${ROUTINE[st.plannedDay].title}</h2>
+         <p>${ROUTINE[st.plannedDay].subtitle} · ${ROUTINE[st.plannedDay].exercises.length} תרגילים. עוד לא התאמנת היום.</p>
+         ${exerciseListHtml(st.plannedDay)}
+         <button class="cta" style="margin-top:14px" onclick="startWorkout('${st.plannedDay}')">התחל אימון</button>
+         <button class="ghost-btn" style="margin-top:12px" onclick="openBackfill('${key}')">סמן שהתאמנתי</button></section>`
+      : `<section class="day-hero"><div class="tag">${title} · היום</div><h2>השבוע הושלם 🎉</h2>
+         <p>כל ארבעת האימונים נעשו השבוע. היום נחים, הסבב הבא שבוע הבא.</p>
+         <button class="ghost-btn" style="margin-top:12px" onclick="openBackfill('${key}')">הוסף אימון</button></section>`;
+  }
+  return st.plannedDay
+    ? `<section class="day-hero"><div class="tag">${title} · מתוכנן</div><h2>${ROUTINE[st.plannedDay].title}</h2>
+       <p>${ROUTINE[st.plannedDay].subtitle} · לפי הסדר שלך, הימים יכולים לזוז.</p>
+       ${exerciseListHtml(st.plannedDay)}</section>`
+    : `<section class="day-hero"><div class="tag">${title}</div><h2>אין נתונים / מתוכנן</h2>
+       <p>האימון ליום הזה ייקבע לפי מה שתעשה עד אז.</p></section>`;
 }
+function renderDay(key) { selectDay(key); }
 
-// ===== מילוי בדיעבד =====
+// ===== הוספת אימון ליום =====
 function openBackfill(key) {
   const buttons = ORDER.map(d =>
     `<button class="overview-item" onclick="addBackfill('${key}', '${d}')">
       <span class="st">+</span>
       <span>${ROUTINE[d].title}<br><small>${ROUTINE[d].subtitle}</small></span>
     </button>`).join("");
-  openSheet(`<h3>איזה אימון עשית?</h3><p>האימון יירשם ליום הזה בלי פירוט סטים, וייספר בהיסטוריה ובהצעת האימון הבא.</p>
+  openSheet(`<h3>איזה אימון עשית?</h3><p>האימון יירשם ליום הזה וייספר בהיסטוריה ובהצעת האימון הבא.</p>
     <div style="margin-top:10px">${buttons}</div>
     <button class="ghost-btn" style="margin-top:16px" onclick="closeSheet()">ביטול</button>`);
 }
@@ -671,15 +726,15 @@ function addBackfill(key, day) {
   if (key > dateKey(new Date()) || !ORDER.includes(day)) return;
   const d = parseDateKey(key); d.setHours(12, 0, 0, 0);
   const at = d.toISOString();
+  // בלי מיון: סדר ההוספה נשמר כטיי-ברייק לאימון האחרון.
   state.sessions.push({ day, startedAt: at, finishedAt: at, sets: [], suggestions: [], backfilled: true });
-  state.sessions.sort((a, b) => new Date(a.finishedAt) - new Date(b.finishedAt));
-  save(); closeSheet(); renderDay(key);
+  save(); closeSheet(); selectedDayKey = key === dateKey(new Date()) ? null : key; renderDashboard();
 }
 function removeBackfill(idx, key) {
   const sess = state.sessions[idx];
   if (!sess || !sess.backfilled) return;
   state.sessions.splice(idx, 1);
-  save(); renderDay(key);
+  save(); renderDashboard();
 }
 
 function exportBackup() {
@@ -695,12 +750,16 @@ function exportBackup() {
 
 // ===== אימון =====
 function startWorkout(day) {
+  if (isStaleActive(state.active, state.sessions, new Date())) state.active = null;
   if (state.active && state.active.day !== day && state.active.sets.length &&
       !confirm("יש אימון " + ROUTINE[state.active.day].title + " באמצע. להתחיל חדש ולוותר עליו?")) return;
   state.active = { day, startedAt: new Date().toISOString(), exIdx: 0, setIdx: 0, sets: [], doneEx: [], suggestions: [] };
   save(); renderFocus();
 }
-function resumeWorkout() { if (state.active) renderFocus(); else renderDashboard(); }
+function resumeWorkout() {
+  if (isStaleActive(state.active, state.sessions, new Date())) { state.active = null; save(); }
+  if (state.active) renderFocus(); else renderDashboard();
+}
 function curEx() { const a = state.active; return ROUTINE[a.day].exercises[a.exIdx]; }
 
 function stopTimers() {
