@@ -197,13 +197,33 @@
   .day-hero .tag{font-size:11px;font-weight:800;color:var(--indigo);letter-spacing:.04em}
   .day-hero h2{font-size:30px;letter-spacing:-.03em;font-weight:900;margin:3px 0}
   .day-hero p{color:var(--muted);font-size:12.5px;margin:0 0 8px;line-height:1.55}
+
+  /* ===== התקדמות ===== */
+  .prog-sub{font-size:11px;font-weight:800;color:var(--muted);letter-spacing:.05em;margin:13px 0 5px}
+  .lift{display:flex;align-items:center;gap:9px;padding:7px 0;border-bottom:1px solid var(--line)}
+  .lift .nm{flex:1;font-size:12.5px;font-weight:700;line-height:1.35}
+  .lift .nm small{display:block;color:var(--muted);font-weight:600;font-size:10.5px}
+  .lift .kg{font-size:17px;font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-.02em;white-space:nowrap}
+  .lift .kg em{font-style:normal;font-size:10.5px;color:var(--muted);font-weight:700}
+  .trend{font-size:11px;font-weight:900;border-radius:99px;padding:3px 8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .trend.up{background:var(--done-bg);color:var(--done-ink)}
+  .trend.flat{background:var(--soft2);color:var(--muted)}
+  .trend.down{background:#ffe9e7;color:#c81e1e}
+  :root[data-theme="dark"] .trend.down{background:#3d1714;color:#ff8a80}
+  .pr-badge{font-size:10px;font-weight:900;background:linear-gradient(135deg,#f59e0b,#f97316);color:#fff;border-radius:99px;padding:3px 8px;white-space:nowrap}
+  .vol-row{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:12px}
+  .vol-row .vn{width:52px;font-weight:700;flex:none}
+  .vol-bar{flex:1;height:7px;background:var(--soft2);border-radius:99px;overflow:hidden}
+  .vol-bar i{display:block;height:100%;border-radius:99px}
+  .vol-row .vv{width:78px;text-align:left;color:var(--muted);font-weight:700;font-size:11px;font-variant-numeric:tabular-nums;flex:none}
+  .prog-empty{color:var(--muted);font-size:12.5px;line-height:1.6;padding:4px 0 2px}
   .back-today{display:inline-block;margin-bottom:10px;background:none;border:0;color:var(--indigo);font-weight:800;font-size:13px;font-family:inherit;padding:0}
 </style>
 </head>
 <body>
 <div class="wrap" id="app" aria-live="polite"></div>
 <div id="sheetRoot"></div>
-<footer>גרסה 4.1 · תיקוני לוגיקה</footer>
+<footer>גרסה 4.2 · התקדמות ומחיקת אימון</footer>
 <script>
 "use strict";
 const STORAGE_KEY = "nitay_workout_v3";
@@ -389,6 +409,78 @@ function muscleRecovery(sessions, nowMs) {
   for (const m of MUSCLES) out[m] = last[m] ? Math.min(100, Math.max(0, Math.round((nowMs - last[m]) / (72 * 3600e3) * 100))) : 100;
   return out;
 }
+
+// ===== התקדמות: תרגילים ראשיים, שיאים, סטים שבועיים לשריר =====
+const MAIN_LIFTS = [
+  { key: "p_inc_smith", name: "לחיצת חזה עליון", bw: false },
+  { key: "pl_pullup", name: "מתח עם משקל", bw: true },
+  { key: "l_legpress", name: "לחיצת רגליים", bw: false },
+  { key: "p_dips", name: "מקבילים עם משקל", bw: true }
+];
+const SET_TARGETS = { "חזה": [12, 16], "גב": [12, 16], "כתפיים": [9, 13], "ידיים": [12, 18], "רגליים": [10, 14], "בטן": [9, 12] };
+function liftHistory(sessions, key) {
+  const out = [];
+  (sessions || []).forEach((s, i) => {
+    const sets = (s.sets || []).filter(x => x.key === key);
+    if (!sets.length) return;
+    const top = sets.slice().sort((a, b) => b.kg - a.kg || b.reps - a.reps)[0];
+    out.push({ t: sessionTime(s), i, kg: top.kg, reps: top.reps, bw: !!top.bodyweight });
+  });
+  return out.filter(x => x.t !== -Infinity).sort((a, b) => a.t - b.t || a.i - b.i);
+}
+function progressData(sessions, weights, now) {
+  const ws = startOfWeek(now).getTime(), we = ws + 7 * 86400e3;
+  const lifts = MAIN_LIFTS.map(l => {
+    const hist = liftHistory(sessions, l.key);
+    const last = hist[hist.length - 1] || null;
+    const prev = hist[hist.length - 2] || null;
+    const saved = (weights || {})[l.key] || null;
+    const kg = last ? last.kg : (saved ? saved.kg : null);
+    const bw = last ? last.bw : (saved ? !!saved.bodyweight : l.bw);
+    const trend = last && prev ? Math.round((last.kg - prev.kg) * 2) / 2 : null;
+    const beforeWeek = hist.filter(x => x.t < ws);
+    const bestBefore = beforeWeek.length ? Math.max(...beforeWeek.map(x => x.kg)) : null;
+    const pr = !!(bestBefore !== null && last && last.t >= ws && last.t < we && last.kg > bestBefore);
+    return { ...l, kg, bw, reps: last ? last.reps : null, trend, pr, logged: !!last, sessions: hist.length };
+  });
+  const setsByMuscle = {}; for (const m of MUSCLES) setsByMuscle[m] = 0;
+  for (const s of sessions || []) {
+    const t = sessionTime(s);
+    if (t < ws || t >= we) continue;
+    if ((s.sets || []).length) {
+      for (const set of s.sets) { const ex = EX_BY_KEY[set.key]; if (ex) setsByMuscle[ex.muscle]++; }
+    } else if (ROUTINE[s.day]) {
+      for (const ex of ROUTINE[s.day].exercises) setsByMuscle[ex.muscle] += ex.sets;
+    }
+  }
+  const volume = MUSCLES.map(m => ({ muscle: m, sets: setsByMuscle[m], lo: SET_TARGETS[m][0], hi: SET_TARGETS[m][1] }));
+  return { lifts, volume, anyLogged: lifts.some(l => l.logged), prCount: lifts.filter(l => l.pr).length };
+}
+function progressHtml(sessions, weights, now) {
+  const d = progressData(sessions, weights, now);
+  const liftRows = d.lifts.map(l => {
+    const kgTxt = l.kg === null ? "—"
+      : l.bw ? (l.kg === 0 ? "משקל גוף" : "+" + fmtKg(l.kg) + "<em> ק״ג</em>")
+      : fmtKg(l.kg) + "<em> ק״ג</em>";
+    const sub = l.logged ? "סט כבד · " + l.reps + " חזרות" : l.kg === null ? "ייקבע באימון הראשון" : "משקל שמור · עוד לא נרשם";
+    const trend = l.trend === null ? ""
+      : l.trend > 0 ? `<span class="trend up">▲ +${fmtKg(l.trend)}</span>`
+      : l.trend < 0 ? `<span class="trend down">▼ ${fmtKg(l.trend)}</span>`
+      : `<span class="trend flat">= יציב</span>`;
+    const pr = l.pr ? `<span class="pr-badge">🏆 שיא</span>` : "";
+    return `<div class="lift"><span class="nm">${l.name}<small>${sub}</small></span>${pr}${trend}<span class="kg">${kgTxt}</span></div>`;
+  }).join("");
+  const volRows = d.volume.map(v => {
+    const pct = Math.min(100, Math.round(v.sets / v.hi * 100));
+    const color = v.sets >= v.lo && v.sets <= v.hi ? "var(--green)" : v.sets > v.hi ? "var(--indigo)" : "#ff9f0a";
+    return `<div class="vol-row"><span class="vn">${v.muscle}</span><span class="vol-bar"><i style="width:${pct}%;background:${color}"></i></span><span class="vv">${v.sets} / יעד ${v.lo}–${v.hi}</span></div>`;
+  }).join("");
+  const headNote = d.prCount ? "🏆 " + d.prCount + (d.prCount === 1 ? " שיא השבוע" : " שיאים השבוע") : "משקלי עבודה ומגמה";
+  const emptyNote = d.anyLogged ? "" : `<div class="prog-empty">עוד לא נרשמו סטים. מהאימון הראשון שתתעד, כאן תראה אם המשקלים עולים.</div>`;
+  return `<section class="card"><div class="cardhead"><h4>התקדמות</h4><span>${headNote}</span></div>
+    <div class="prog-sub">תרגילים ראשיים</div>${liftRows}${emptyNote}
+    <div class="prog-sub">סטים השבוע לשריר</div>${volRows}</section>`;
+}
 function recColor(pct) { return pct >= 85 ? "#34c759" : pct >= 50 ? "#ff9f0a" : "#ff453a"; }
 function applyTheme() {
   const dark = state.theme === "dark";
@@ -457,7 +549,8 @@ let screen = "dashboard";       // dashboard | day | focus | finish
 let clockTimer = null;
 let lastFinish = null;
 let weekOffset = 0; // 0 = השבוע הנוכחי, שלילי = שבועות קודמים
-let selectedDayKey = null; // null = היום; אחרת מסך הבית מציג את היום הנבחר
+let selectedDayKey = null; // null = מסך בית; אחרת מסך הבית מציג את היום הנבחר (כולל היום)
+let pendingDeleteIdx = null; // אישור מחיקה בשני שלבים, בתוך המסך
 
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 function fmtClock(sec) {
@@ -547,10 +640,10 @@ function renderDashboard() {
     `<button class="${d === next && !suggestion.weekComplete ? "next" : ""}" onclick="startWorkout('${d}')" aria-label="התחל אימון ${ROUTINE[d].title}">${doneWeek.includes(d) ? "✓ " : ""}${ROUTINE[d].title}<small>${ROUTINE[d].exercises.length} תרגילים</small></button>`
   ).join("");
   // גיבור: יום נבחר משנה את מסך הבית; אחרת שבוע הושלם > אימון באמצע > הבא
-  const viewingDay = selectedDayKey && selectedDayKey !== dateKey(now) ? selectedDayKey : null;
+  const viewingDay = selectedDayKey || null;
   let hero;
   if (viewingDay) {
-    hero = `<button class="back-today" onclick="selectDay('${dateKey(now)}')">→ חזרה להיום</button>` + dayDetailHtml(viewingDay, now);
+    hero = `<button class="back-today" onclick="clearSelectedDay()">→ חזרה למסך הבית</button>` + dayDetailHtml(viewingDay, now);
   } else if (suggestion.weekComplete) {
     hero = `<section class="hero rest"><div class="tag">השבוע הושלם</div><h2>תנוח 🌙</h2>
       <p>ארבעת האימונים מאחוריך. הסבב הבא מתחיל שבוע הבא, בלי לחץ.</p></section>`;
@@ -565,30 +658,7 @@ function renderDashboard() {
       <p>${nd.subtitle} · ${nd.exercises.length} תרגילים</p>
       <button class="start-btn" onclick="startWorkout('${next}')">התחל אימון</button></section>`;
   }
-  // אימון אחרון
-  const lastSess = lastSession(state.sessions);
-  let lastHtml = "";
-  if (lastSess) {
-    const ld = new Date(lastSess.finishedAt);
-    const when = dateKey(ld) === dateKey(now) ? "היום"
-      : dateKey(ld) === dateKey(new Date(now.getTime() - 86400e3)) ? "אתמול" : fmtD(ld);
-    const sets = lastSess.sets || [];
-    const mins = lastSess.startedAt && !lastSess.backfilled
-      ? Math.max(1, Math.round((ld - new Date(lastSess.startedAt)) / 60000)) : null;
-    const meta = sets.length
-      ? [mins ? mins + " דק׳" : "", sets.length + " סטים", sessionVolume(lastSess).toLocaleString("he-IL") + " ק״ג"].filter(Boolean).join(" · ")
-      : (ROUTINE[lastSess.day] ? ROUTINE[lastSess.day].subtitle + " · " + ROUTINE[lastSess.day].exercises.length + " תרגילים" : "");
-    const seen = new Set(); const topRows = [];
-    for (const set of sets) {
-      if (seen.has(set.key)) continue; seen.add(set.key);
-      const ex = EX_BY_KEY[set.key]; if (!ex) continue;
-      const best = sets.filter(s => s.key === set.key).sort((a, b) => b.kg - a.kg || b.reps - a.reps)[0];
-      topRows.push(`<div class="row dim"><span>${esc(ex.name)}</span><span>${best.bodyweight && best.kg === 0 ? "משקל גוף" : fmtKg(best.kg) + " ק״ג"} × ${best.reps}</span></div>`);
-      if (topRows.length === 2) break;
-    }
-    lastHtml = `<section class="card"><div class="cardhead"><h4>האימון האחרון</h4><span>${when}</span></div>
-      <div class="row"><b>${ROUTINE[lastSess.day] ? ROUTINE[lastSess.day].title : ""}</b><span>${meta}</span></div>${topRows.join("")}</section>`;
-  }
+  const progressCard = progressHtml(state.sessions, state.weights, now);
   const volTxt = weekVolume >= 1000 ? (Math.round(weekVolume / 100) / 10) + "<em>טון</em>" : weekVolume.toLocaleString("he-IL") + "<em>ק״ג</em>";
   app.innerHTML = `
     <div class="top"><div><small>${dayNamesFull[now.getDay()]} · ${fmtD(now)}</small><h2>${greet}, ניתאי</h2></div>
@@ -607,7 +677,7 @@ function renderDashboard() {
     </div>
     <section class="card"><div class="cardhead"><h4>התאוששות שרירים</h4><span>72 שעות = מלא</span></div>
       <div class="bodymap">${bodySvg}<div class="legend">${legend}<small>גב ${rec["גב"]}% מאחור, לא נראה מלפנים</small></div></div></section>
-    ${viewingDay ? "" : lastHtml}
+    ${viewingDay ? "" : progressCard}
     <div class="day-picker" aria-label="בחירת יום ידנית">${picker}</div>
     <button class="ghost-btn" onclick="exportBackup()">⬇ גיבוי נתונים (JSON)</button>`;
 }
@@ -615,10 +685,17 @@ function renderDashboard() {
 function moveWeek(dir) {
   weekOffset = Math.min(0, weekOffset + dir);
   selectedDayKey = null;
+  pendingDeleteIdx = null;
   renderDashboard();
 }
 function selectDay(key) {
-  selectedDayKey = key === dateKey(new Date()) ? null : key;
+  selectedDayKey = key;
+  pendingDeleteIdx = null;
+  renderDashboard();
+}
+function clearSelectedDay() {
+  selectedDayKey = null;
+  pendingDeleteIdx = null;
   renderDashboard();
 }
 function discardActive() {
@@ -679,8 +756,10 @@ function dayDetailHtml(key, now) {
         inner = `<p>${routine ? routine.subtitle + " · " + routine.exercises.length + " תרגילים" : ""}</p>` +
           (routine ? exerciseListHtml(sess.day) : "");
       }
-      const removeBtn = sess.backfilled
-        ? `<button class="ghost-btn" style="margin-top:12px" onclick="removeBackfill(${sessIdx}, '${key}')">הסר אימון</button>` : "";
+      const removeBtn = pendingDeleteIdx === sessIdx
+        ? `<button class="ghost-btn" style="margin-top:12px;color:var(--red);border-color:var(--red)" onclick="removeSession(${sessIdx}, '${key}')">בטוח? לחץ שוב למחיקת האימון</button>
+           <button class="ghost-btn" style="margin-top:8px" onclick="cancelRemoveSession()">ביטול</button>`
+        : `<button class="ghost-btn" style="margin-top:12px" onclick="askRemoveSession(${sessIdx})">הסר אימון</button>`;
       return `<section class="day-hero"><div class="tag">${title}</div>
         <h2>${routine ? routine.title : sess.day}</h2>${inner}${removeBtn}</section>`;
     }).join("");
@@ -730,10 +809,20 @@ function addBackfill(key, day) {
   state.sessions.push({ day, startedAt: at, finishedAt: at, sets: [], suggestions: [], backfilled: true });
   save(); closeSheet(); selectedDayKey = key === dateKey(new Date()) ? null : key; renderDashboard();
 }
-function removeBackfill(idx, key) {
+function askRemoveSession(idx) {
+  pendingDeleteIdx = idx;
+  renderDashboard();
+}
+function cancelRemoveSession() {
+  pendingDeleteIdx = null;
+  renderDashboard();
+}
+function removeSession(idx, key) {
   const sess = state.sessions[idx];
-  if (!sess || !sess.backfilled) return;
+  if (!sess || pendingDeleteIdx !== idx) return;
+  if (key && dateKey(sess.finishedAt) !== key) return;
   state.sessions.splice(idx, 1);
+  pendingDeleteIdx = null;
   save(); renderDashboard();
 }
 
