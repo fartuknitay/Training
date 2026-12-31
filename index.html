@@ -157,8 +157,8 @@
   .top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px}
   .top small{font-size:11.5px;color:var(--muted);font-weight:600}
   .top h2{font-size:20px;margin:2px 0 0;letter-spacing:-.03em;font-weight:800}
-  .pill{width:52px;height:30px;border-radius:99px;background:#e4e4ea;position:relative;flex:none;border:0;padding:0;transition:background .25s}
-  .pill span{position:absolute;top:3px;inset-inline-start:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transition:all .25s}
+  .pill{width:60px;height:36px;border-radius:99px;background:#e4e4ea;position:relative;flex:none;border:0;padding:0;transition:background .25s}
+  .pill span{position:absolute;top:3px;inset-inline-start:3px;width:30px;height:30px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transition:all .25s}
   .pill.on{background:#5e5ce6}
   .pill.on span{inset-inline-start:auto;inset-inline-end:3px;background:#1c1c1e}
   .week .day i{width:auto;height:13px;background:none;color:var(--green);font-size:10px;font-weight:800;font-style:normal;margin:2px auto 0;line-height:13px}
@@ -225,7 +225,7 @@
 
   .hist-ex .grow{flex:1;min-width:0}
   .w-step{display:flex;align-items:center;gap:5px;margin-top:7px;direction:ltr;flex-wrap:wrap}
-  .w-step button{border:1px solid var(--line);background:var(--soft);color:var(--muted);border-radius:10px;padding:7px 9px;font-weight:900;font-size:12px;font-family:inherit;font-variant-numeric:tabular-nums}
+  .w-step button{border:1px solid var(--line);background:var(--soft);color:var(--muted);border-radius:12px;padding:11px 12px;min-height:44px;min-width:52px;font-weight:900;font-size:12px;font-family:inherit;font-variant-numeric:tabular-nums}
   .w-step button.up{background:var(--indigo);border-color:var(--indigo);color:#fff}
   .w-step button:active{transform:scale(.95)}
   .w-step .wv{font-weight:900;font-size:14px;color:var(--ink,var(--text));min-width:74px;text-align:center;font-variant-numeric:tabular-nums;direction:rtl}
@@ -240,7 +240,7 @@
 <body>
 <div class="wrap" id="app" aria-live="polite"></div>
 <div id="sheetRoot"></div>
-<footer>גרסה 4.4 · משקלים בכל מסך</footer>
+<footer>גרסה 4.5 · בדיקה אחרונה</footer>
 <script>
 "use strict";
 const STORAGE_KEY = "nitay_workout_v3";
@@ -473,8 +473,8 @@ function progressData(sessions, weights, now) {
     const last = hist[hist.length - 1] || null;
     const prev = hist[hist.length - 2] || null;
     const saved = (weights || {})[l.key] || null;
-    const kg = last ? last.kg : (saved ? saved.kg : null);
-    const bw = last ? last.bw : (saved ? !!saved.bodyweight : l.bw);
+    const kg = saved ? saved.kg : (last ? last.kg : null);
+    const bw = saved ? !!saved.bodyweight : (last ? last.bw : l.bw);
     const trend = last && prev ? Math.round((last.kg - prev.kg) * 2) / 2 : null;
     const beforeWeek = hist.filter(x => x.t < ws);
     const bestBefore = beforeWeek.length ? Math.max(...beforeWeek.map(x => x.kg)) : null;
@@ -514,7 +514,7 @@ function progressHtml(sessions, weights, now) {
       : l.trend < 0 ? `<span class="trend down">▼ ${fmtKg(l.trend)}</span>`
       : `<span class="trend flat">= יציב</span>`;
     const pr = l.pr ? `<span class="pr-badge">🏆 שיא</span>` : "";
-    return `<div class="lift"><span class="nm">${l.name}<small>${sub}</small></span>${pr}${trend}<span class="kg">${kgTxt}</span></div>`;
+    const ex=findExById(l.key); return `<div class="lift" style="flex-wrap:wrap"><span class="nm">${l.name}<small>${sub}</small></span>${pr}${trend}<span class="kg">${kgTxt}</span>${ex?`<span style="flex-basis:100%">${weightStepperHtml(ex)}</span>`:""}</div>`;
   }).join("");
   const volRows = d.volume.map(v => {
     const pct = Math.min(100, Math.round(v.sets / v.hi * 100));
@@ -644,6 +644,7 @@ function prevSets(ex) {
     const sets = (sess.sets || []).filter(s => s.key === key);
     if (!sets.length) return;
     const t = sessionTime(sess);
+    if (t > Date.now()) return;
     if (t > bestT || (t === bestT && i > bestI)) { best = sets; bestT = t; bestI = i; }
   });
   return best;
@@ -676,9 +677,10 @@ function bumpWeightFor(id,delta){
   const ex=findExById(id); if(!ex) return;
   const entry=getWeight(ex); if(!entry){ openWeightSetup(id); return; }
   setWeight(ex,entry.kg+delta,entry.bodyweight);
+  const wasOv=overviewOpen;
   if(screen==="focus") renderFocus();
   else renderDashboard();
-  if(overviewOpen) openOverview();
+  if(wasOv) openOverview();
 }
 let setupExId=null;
 function openWeightSetup(id){
@@ -714,8 +716,9 @@ function saveWeightSetup(){
   const wasOv=overviewOpen; closeSheet(); overviewOpen=wasOv; refreshAfterWeight();
 }
 function refreshAfterWeight(){
+  const wasOv=overviewOpen;
   if(screen==="focus") renderFocus(); else renderDashboard();
-  if(overviewOpen) openOverview();
+  if(wasOv) openOverview();
 }
 
 // ===== דשבורד =====
@@ -876,27 +879,21 @@ function dayDetailHtml(key, now) {
       const routine = ROUTINE[sess.day];
       const sets = sess.sets || [];
       let inner;
-      if (sets.length) {
-        const mins = Math.max(1, Math.round((new Date(sess.finishedAt) - new Date(sess.startedAt)) / 60000));
-        const groups = [];
-        for (const set of sets) {
-          let g = groups.find(x => x.key === set.key && x.exIdx === set.exIdx);
-          if (!g) { g = { key: set.key, exIdx: set.exIdx, sets: [] }; groups.push(g); }
-          g.sets.push(set);
-        }
-        inner = `<p>${mins} דק׳ · ${sets.length} סטים · נפח ${sessionVolume(sess).toLocaleString("he-IL")} ק״ג</p>` +
-          groups.map(g => {
-            const ex = (routine && routine.exercises[g.exIdx]) || EX_BY_KEY[g.key];
-            const lines = g.sets.map((set, i) =>
-              "סט " + (i + 1) + ": " + (set.bodyweight ? (set.kg === 0 ? "משקל גוף" : "גוף +" + fmtKg(set.kg) + " ק״ג") : fmtKg(set.kg) + " ק״ג") + " × " + set.reps).join("<br>");
-            return `<div class="hist-ex">${ex ? exImg(ex) : ""}<span class="grow"><b>${esc(ex ? ex.name : g.key)}</b><br><small>${lines}</small>${ex ? weightStepperHtml(ex) : ""}</span></div>`;
-          }).join("");
-      } else if ((sess.checked || []).length && routine) {
-        inner = `<p>${sess.checked.length} מתוך ${routine.exercises.length} תרגילים סומנו ✓</p>` +
-          sess.checked.slice().sort((x, y) => x - y).map(idx => {
-            const ex = routine.exercises[idx]; if (!ex) return "";
-            const w = getWeight(ex);
-            return `<div class="hist-ex">${exImg(ex)}<span class="grow"><b>✓ ${esc(ex.name)}</b><br><small>${ex.sets} סטים · ${ex.range[0]}–${ex.range[1]} חזרות · ${ex.muscle}</small>${weightStepperHtml(ex)}</span></div>`;
+      if (routine && (sets.length || (sess.checked || []).length)) {
+        const mins = sess.startedAt && sess.finishedAt && sess.startedAt !== sess.finishedAt
+          ? Math.max(1, Math.round((new Date(sess.finishedAt) - new Date(sess.startedAt)) / 60000)) : null;
+        const doneCount = routine.exercises.filter((ex, idx) =>
+          (sess.checked || []).includes(idx) || sets.some(x => x.exIdx === idx)).length;
+        inner = `<p>${mins ? mins + " דק׳ · " : ""}${doneCount} מתוך ${routine.exercises.length} תרגילים${sets.length ? " · " + sets.length + " סטים רשומים · נפח " + sessionVolume(sess).toLocaleString("he-IL") + " ק״ג" : ""}</p>` +
+          routine.exercises.map((ex, idx) => {
+            const exSets = sets.filter(x => x.exIdx === idx);
+            const checked = (sess.checked || []).includes(idx);
+            const lines = exSets.length
+              ? exSets.map((set, i) => "סט " + (i + 1) + ": " + (set.bodyweight ? (set.kg === 0 ? "משקל גוף" : "גוף +" + fmtKg(set.kg) + " ק״ג") : fmtKg(set.kg) + " ק״ג") + " × " + set.reps).join("<br>")
+              : checked ? ex.sets + " סטים · " + ex.range[0] + "–" + ex.range[1] + " חזרות · " + ex.muscle
+              : "לא סומן · " + ex.sets + " סטים · " + ex.muscle;
+            const mark = exSets.length || checked ? "✓ " : "";
+            return `<div class="hist-ex">${exImg(ex)}<span class="grow"><b>${mark}${esc(ex.name)}</b><br><small>${lines}</small>${weightStepperHtml(ex)}</span></div>`;
           }).join("");
       } else {
         inner = `<p>${routine ? routine.subtitle + " · " + routine.exercises.length + " תרגילים" : ""}</p>` +
@@ -990,6 +987,8 @@ function exportBackup() {
 function startWorkout(day) {
   if (isStaleActive(state.active, state.sessions, new Date())) state.active = null;
   if (state.active && state.active.day === day) { renderFocus(); return; }
+  if (!state.active && doneThisWeek(state.sessions, new Date()).includes(day) &&
+      !confirm("כבר עשית " + ROUTINE[day].title + " השבוע. להתחיל אותו שוב?")) return;
   if (state.active && state.active.day !== day && (state.active.sets.length || (state.active.doneEx || []).length) &&
       !confirm("יש אימון " + ROUTINE[state.active.day].title + " באמצע. להתחיל חדש ולוותר עליו?")) return;
   state.active = { day, startedAt: new Date().toISOString(), exIdx: 0, setIdx: 0, sets: [], doneEx: [], suggestions: [] };
@@ -1158,14 +1157,14 @@ function openRepsSheet() {
 }
 function stepReps(d) { setReps(repsValue + d); }
 function setReps(v) {
-  repsValue = Math.max(0, Math.min(99, v));
+  repsValue = Math.max(1, Math.min(99, v));
   const el = document.getElementById("repsNum"); if (el) el.textContent = repsValue;
   document.querySelectorAll(".quick button").forEach(b => b.classList.toggle("sel", Number(b.textContent) === repsValue));
 }
 
 function saveSet() {
   const a = state.active, ex = curEx(), entry = getWeight(ex);
-  if (!entry || a.doneEx.includes(a.exIdx)) { closeSheet(); return; }
+  if (!entry || a.doneEx.includes(a.exIdx) || repsValue < 1) { closeSheet(); return; }
   a.sets.push({ exIdx: a.exIdx, exId: ex.id, key: weightKey(ex), kg: entry.kg, bodyweight: entry.bodyweight, reps: repsValue, at: new Date().toISOString() });
   closeSheet();
   if (a.setIdx < ex.sets - 1) {
@@ -1222,8 +1221,13 @@ function acceptSuggestion(delta) {
 function nextAfterSuggestion() {
   closeSheet();
   const a = state.active;
-  if (a.exIdx >= ROUTINE[a.day].exercises.length - 1) { finishWorkout(); return; }
-  a.exIdx++; a.setIdx = 0; save(); renderFocus();
+  const exs = ROUTINE[a.day].exercises;
+  let ni = exs.findIndex((e, i) => i > a.exIdx && !a.doneEx.includes(i));
+  if (ni === -1) ni = exs.findIndex((e, i) => !a.doneEx.includes(i));
+  if (ni === -1) { finishWorkout(); return; }
+  a.exIdx = ni;
+  a.setIdx = Math.min(a.sets.filter(x => x.exIdx === ni).length, exs[ni].sets - 1);
+  save(); renderFocus();
 }
 
 // ===== סקירה =====
