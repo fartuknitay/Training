@@ -14,16 +14,24 @@
 <style>
   :root{
     --bg:#f4f5fb; --card:#ffffff; --ink:#17172b; --muted:#6b6b82; --line:#e6e7f2;
-    --indigo:#4f46e5; --violet:#9333ea; --indigo-soft:#eef0ff; --green:#16a34a; --amber:#d97706; --red:#dc2626;
+    --indigo:#5e5ce6; --violet:#8e6bf1; --indigo-soft:#eef0ff; --green:#34c759; --amber:#ff9f0a; --red:#ff453a;
+    --soft:#f8f8fd; --soft2:#e9eaf4; --head:#c7c7cc; --prev-ink:#3730a3;
+    --done-bg:#dcfce7; --done-line:#86efac; --done-ink:#166534;
     --radius:22px; --shadow:0 10px 28px rgba(49,46,129,.10);
+  }
+  :root[data-theme="dark"]{
+    --bg:#000000; --card:#1c1c1e; --ink:#ffffff; --muted:#98989f; --line:#2c2c2e;
+    --indigo-soft:#26264a; --soft:#2c2c2e; --soft2:#3a3a3c; --head:#48484a; --prev-ink:#c7c2ff;
+    --done-bg:#12351f; --done-line:#1f5c33; --done-ink:#5ee08a;
+    --shadow:none;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html{-webkit-text-size-adjust:100%}
-  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);
+  body{margin:0;font-family:ui-rounded,-apple-system,"SF Pro Rounded","Segoe UI",system-ui,sans-serif;font-size:14px;letter-spacing:-.01em;background:var(--bg);color:var(--ink);
     padding:calc(18px + env(safe-area-inset-top)) 16px calc(26px + env(safe-area-inset-bottom));}
   button{font:inherit;touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:pointer}
   button:focus-visible,input:focus-visible{outline:3px solid rgba(79,70,229,.45);outline-offset:2px}
-  input{font-size:16px}
+  input{font-size:16px;color:var(--ink)}
   .wrap{max-width:560px;margin:0 auto}
   .hidden{display:none!important}
   footer{text-align:center;color:var(--muted);font-size:.78rem;margin-top:26px}
@@ -39,7 +47,7 @@
   .week .day{text-align:center;padding:9px 0 7px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:.74rem;color:var(--muted);font-weight:700;font-family:inherit}
   .week .day:active{transform:scale(.96)}
   .week .day.future{opacity:.55}
-  .ex-thumb{width:56px;height:56px;object-fit:cover;border-radius:14px;flex-shrink:0;background:#e9eaf4}
+  .ex-thumb{width:56px;height:56px;object-fit:cover;border-radius:14px;flex-shrink:0;background:var(--soft2)}
   .ex-thumb.big{width:72px;height:72px;border-radius:18px}
   .focus-head{display:flex;gap:14px;align-items:center;margin-top:14px}
   .focus-head .ex-name{margin:2px 0 4px}
@@ -72,7 +80,7 @@
   .mini.wide{grid-column:1/-1}
   .rec-row{display:flex;align-items:center;gap:10px;font-size:.87rem;font-weight:700;margin-top:10px}
   .rec-row .name{width:66px}
-  .rec-bar{flex:1;height:8px;background:#e9eaf4;border-radius:99px;overflow:hidden}
+  .rec-bar{flex:1;height:8px;background:var(--soft2);border-radius:99px;overflow:hidden}
   .rec-bar div{height:100%;border-radius:99px;background:var(--green);transition:width .4s}
   .rec-row em{font-style:normal;color:var(--muted);width:40px;text-align:left;direction:ltr}
   .ghost-btn{display:block;width:100%;border:1px solid var(--line);background:var(--card);border-radius:16px;padding:14px;font-weight:800;color:var(--indigo)}
@@ -81,28 +89,28 @@
   .focus-top{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:.87rem;font-weight:700}
   .focus-top .clock{direction:ltr;font-variant-numeric:tabular-nums;color:var(--ink)}
   .segments{display:flex;gap:5px;margin:14px 0 6px}
-  .segments i{height:6px;flex:1;border-radius:99px;background:#dddff0}
+  .segments i{height:6px;flex:1;border-radius:99px;background:var(--soft2)}
   .segments i.done{background:var(--indigo)}
   .segments i.now{background:var(--violet)}
   .kicker{color:var(--indigo);font-weight:800;font-size:.86rem;letter-spacing:.04em;margin-top:20px}
   .ex-name{font-size:1.85rem;line-height:1.25;font-weight:900;margin:8px 0 6px}
   .ex-meta{color:var(--muted);font-size:.95rem;line-height:1.55}
-  .prev-line{margin-top:10px;background:var(--indigo-soft);color:#3730a3;border-radius:13px;padding:10px 13px;font-weight:700;font-size:.9rem}
+  .prev-line{margin-top:10px;background:var(--indigo-soft);color:var(--prev-ink);border-radius:13px;padding:10px 13px;font-weight:700;font-size:.9rem}
   .set-dots{display:flex;gap:8px;margin:20px 0 4px}
   .set-dots .dot{flex:1;text-align:center;padding:12px 0;border-radius:14px;border:1.5px solid var(--line);background:var(--card);font-weight:800;color:var(--muted)}
-  .set-dots .dot.done{background:#dcfce7;border-color:#86efac;color:#166534}
+  .set-dots .dot.done{background:var(--done-bg);border-color:var(--done-line);color:var(--done-ink)}
   .set-dots .dot.now{border-color:var(--indigo);color:var(--indigo);background:var(--indigo-soft)}
   .weight-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;margin:16px 0}
   .weight-card .label{text-align:center;color:var(--muted);font-weight:700;font-size:.85rem}
   .weight-value{text-align:center;font-size:2.5rem;font-weight:900;margin:4px 0 14px;font-variant-numeric:tabular-nums}
   .weight-value small{font-size:1rem;color:var(--muted);font-weight:700}
   .w-btns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;direction:ltr}
-  .w-btns button{border:1px solid var(--line);background:#f8f8fd;border-radius:14px;padding:16px 0;font-weight:900;font-size:1.02rem;color:var(--muted)}
+  .w-btns button{border:1px solid var(--line);background:var(--soft);border-radius:14px;padding:16px 0;font-weight:900;font-size:1.02rem;color:var(--muted)}
   .w-btns button.up{background:var(--indigo);border-color:var(--indigo);color:#fff}
   .w-btns button:active{transform:scale(.97)}
-  .setup-input{width:100%;border:1.5px solid var(--line);border-radius:14px;padding:15px;text-align:center;font-weight:800;background:#f8f8fd}
+  .setup-input{width:100%;border:1.5px solid var(--line);border-radius:14px;padding:15px;text-align:center;font-weight:800;background:var(--soft)}
   .choice-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
-  .choice-row button{border:1.5px solid var(--line);background:#f8f8fd;border-radius:14px;padding:15px 6px;font-weight:800}
+  .choice-row button{border:1.5px solid var(--line);background:var(--soft);border-radius:14px;padding:15px 6px;font-weight:800}
   .choice-row button.sel{border-color:var(--indigo);background:var(--indigo-soft);color:var(--indigo)}
   .cta{display:block;width:100%;border:0;background:linear-gradient(135deg,var(--indigo),var(--violet));color:#fff;font-weight:900;font-size:1.18rem;padding:20px;border-radius:19px;box-shadow:var(--shadow);margin-top:18px}
   .cta:active{transform:scale(.99)}
@@ -116,21 +124,21 @@
 
   /* ===== גיליונות תחתונים ===== */
   .sheet-back{position:fixed;inset:0;background:rgba(20,18,45,.45);display:flex;align-items:flex-end;justify-content:center;z-index:50}
-  .sheet{background:#fff;width:100%;max-width:560px;border-radius:28px 28px 0 0;padding:24px 20px calc(24px + env(safe-area-inset-bottom));animation:up .22s ease}
+  .sheet{background:var(--card);color:var(--ink);width:100%;max-width:560px;border-radius:28px 28px 0 0;padding:24px 20px calc(24px + env(safe-area-inset-bottom));animation:up .22s ease}
   @keyframes up{from{transform:translateY(28px);opacity:.4}to{transform:none;opacity:1}}
   @media (prefers-reduced-motion:reduce){.sheet{animation:none}*{transition:none!important}}
   .sheet h3{margin:0 0 4px;font-size:1.3rem;font-weight:900}
   .sheet p{margin:0;color:var(--muted);line-height:1.55}
   .stepper{display:flex;align-items:center;justify-content:center;gap:18px;margin:22px 0 6px}
-  .stepper button{width:64px;height:64px;border-radius:50%;border:1.5px solid var(--line);background:#f8f8fd;font-size:1.7rem;font-weight:900;color:var(--indigo)}
+  .stepper button{width:64px;height:64px;border-radius:50%;border:1.5px solid var(--line);background:var(--soft);font-size:1.7rem;font-weight:900;color:var(--indigo)}
   .stepper .num{font-size:3.2rem;font-weight:900;min-width:110px;text-align:center;font-variant-numeric:tabular-nums}
   .quick{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:14px 0 4px}
-  .quick button{border:1px solid var(--line);background:#f8f8fd;border-radius:99px;padding:10px 17px;font-weight:800}
+  .quick button{border:1px solid var(--line);background:var(--soft);border-radius:99px;padding:10px 17px;font-weight:800}
   .quick button.sel{background:var(--indigo);border-color:var(--indigo);color:#fff}
   .suggest-icon{font-size:2rem;text-align:center;margin-bottom:6px}
   .overview-item{display:flex;align-items:center;gap:12px;width:100%;text-align:right;border:0;background:none;padding:13px 2px;border-bottom:1px solid var(--line);font-weight:700}
-  .overview-item .st{width:30px;height:30px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;background:#eef0f7;color:var(--muted);font-size:.85rem;font-weight:900}
-  .overview-item.done .st{background:#dcfce7;color:#166534}
+  .overview-item .st{width:30px;height:30px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;background:var(--soft2);color:var(--muted);font-size:.85rem;font-weight:900}
+  .overview-item.done .st{background:var(--done-bg);color:var(--done-ink)}
   .overview-item.now .st{background:var(--indigo);color:#fff}
   .overview-item small{color:var(--muted);font-weight:600}
 
@@ -144,12 +152,51 @@
   .pr-line{background:#fef9c3;border:1px solid #fde68a;color:#854d0e;border-radius:14px;padding:12px 14px;font-weight:800;margin-bottom:10px}
   .suggest-line{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px;line-height:1.55}
   .suggest-line b{color:var(--indigo)}
+
+  /* ===== גרסה 4 · מפת גוף ===== */
+  .top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px}
+  .top small{font-size:11.5px;color:var(--muted);font-weight:600}
+  .top h2{font-size:20px;margin:2px 0 0;letter-spacing:-.03em;font-weight:800}
+  .pill{width:52px;height:30px;border-radius:99px;background:#e4e4ea;position:relative;flex:none;border:0;padding:0;transition:background .25s}
+  .pill span{position:absolute;top:3px;inset-inline-start:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transition:all .25s}
+  .pill.on{background:#5e5ce6}
+  .pill.on span{inset-inline-start:auto;inset-inline-end:3px;background:#1c1c1e}
+  .week .day i{width:auto;height:13px;background:none;color:var(--green);font-size:10px;font-weight:800;font-style:normal;margin:2px auto 0;line-height:13px}
+  .week .day.today{background:var(--indigo);color:#fff;border-color:var(--indigo)}
+  .week .day.today i{color:#fff}
+  .hero{border-radius:24px;padding:18px}
+  .hero h2{font-size:34px;letter-spacing:-.03em;font-weight:900;margin:3px 0}
+  .hero p{font-size:12.5px;margin-bottom:14px}
+  .start-btn{padding:13px;border-radius:16px;font-size:15px;color:#3b2d8f}
+  .hero.rest{background:var(--soft2);color:var(--ink);text-align:center;padding:22px 18px;box-shadow:none}
+  .hero.rest p{color:var(--muted);margin:0}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:12px 0}
+  .stats div{border-radius:18px;padding:12px;background:var(--card);border:1px solid var(--line);text-align:center}
+  .stats b{display:block;font-size:23px;font-weight:900;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+  .stats b em{font-style:normal;font-size:11px;color:var(--muted);font-weight:700}
+  .stats span{font-size:11px;color:var(--muted);font-weight:600}
+  .card{border-radius:22px;padding:15px 16px;margin:12px 0;background:var(--card);border:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.05)}
+  .cardhead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:11px}
+  .cardhead h4{margin:0;font-size:14.5px;font-weight:800;letter-spacing:-.02em}
+  .cardhead span{font-size:11px;color:var(--muted);font-weight:600}
+  .bodymap{display:flex;gap:14px;align-items:center}
+  .bodymap svg{width:104px;flex:none}
+  .legend{flex:1}
+  .leg{display:flex;align-items:center;gap:7px;padding:3.5px 0;font-size:12.5px}
+  .leg i{width:9px;height:9px;border-radius:50%;flex:none}
+  .leg span{flex:1;font-weight:600}
+  .leg b{font-variant-numeric:tabular-nums}
+  .legend small{display:block;margin-top:7px;font-size:10.5px;color:var(--muted)}
+  .row{display:flex;justify-content:space-between;gap:10px;padding:4px 0;font-size:12.5px}
+  .row b{font-size:14px}
+  .row span{color:var(--muted)}
+  .row.dim span:first-child{color:var(--ink);opacity:.8}
 </style>
 </head>
 <body>
 <div class="wrap" id="app" aria-live="polite"></div>
 <div id="sheetRoot"></div>
-<footer>גרסה 3.2 · מילוי בדיעבד והצעות משקל</footer>
+<footer>גרסה 4.0 · מפת גוף</footer>
 <script>
 "use strict";
 const STORAGE_KEY = "nitay_workout_v3";
@@ -293,6 +340,37 @@ const ROUTINE = {
 const MUSCLES = ["חזה", "גב", "כתפיים", "ידיים", "רגליים", "בטן"];
 const EX_BY_KEY = {};
 for (const d of ORDER) for (const ex of ROUTINE[d].exercises) EX_BY_KEY[weightKey(ex)] = EX_BY_KEY[weightKey(ex)] || ex;
+// התאוששות: 72 שעות = 100%, לינארי מהאימון האחרון של כל שריר.
+// סופר גם אימונים שמולאו בדיעבד לפי שרירי אותו יום.
+function muscleRecovery(sessions, nowMs) {
+  const last = {};
+  const touch = (muscle, t) => { if (t && (!last[muscle] || t > last[muscle])) last[muscle] = t; };
+  for (const s of sessions || []) {
+    for (const set of (s.sets || [])) {
+      const ex = EX_BY_KEY[set.key]; if (!ex) continue;
+      touch(ex.muscle, new Date(set.at).getTime());
+    }
+    if (s.backfilled && ROUTINE[s.day]) {
+      const t = new Date(s.finishedAt).getTime();
+      for (const ex of ROUTINE[s.day].exercises) touch(ex.muscle, t);
+    }
+  }
+  const out = {};
+  for (const m of MUSCLES) out[m] = last[m] ? Math.min(100, Math.max(0, Math.round((nowMs - last[m]) / (72 * 3600e3) * 100))) : 100;
+  return out;
+}
+function recColor(pct) { return pct >= 85 ? "#34c759" : pct >= 50 ? "#ff9f0a" : "#ff453a"; }
+function applyTheme() {
+  const dark = state.theme === "dark";
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", dark ? "#000000" : "#f6f6f9");
+}
+function toggleTheme() {
+  state.theme = state.theme === "dark" ? "light" : "dark";
+  save(); applyTheme();
+  if (screen === "dashboard") renderDashboard();
+}
 
 // איורי תרגילים מצוירים (מוטמעות)
 const EX_IMAGES = {
@@ -321,7 +399,7 @@ function exImg(ex, cls) {
 }
 
 // ===== מצב =====
-function defaultState() { return { weights: {}, weightHistory: {}, sessions: [], active: null }; }
+function defaultState() { return { weights: {}, weightHistory: {}, sessions: [], active: null, theme: "light" }; }
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -384,6 +462,7 @@ function renderDashboard() {
   const now = new Date();
   const hour = now.getHours();
   const greet = hour < 12 ? "בוקר טוב" : hour < 18 ? "צהריים טובים" : "ערב טוב";
+  const dayNamesFull = ["יום ראשון", "יום שני", "יום שלישי", "יום רביעי", "יום חמישי", "יום שישי", "שבת"];
   const doneWeek = doneThisWeek(state.sessions, now);
   const suggestion = nextWorkoutForWeek(doneWeek);
   const next = suggestion.day;
@@ -398,14 +477,13 @@ function renderDashboard() {
     const key = dateKey(d);
     const isToday = key === dateKey(now);
     const did = workoutDays.has(d.toDateString());
-    weekHtml += `<button class="day${isToday ? " today" : ""}${key > dateKey(now) ? " future" : ""}" onclick="renderDay('${key}')" aria-label="יום ${dayNames[i]} ${d.getDate()}.${d.getMonth() + 1}${did ? ", היה אימון" : ""}">${dayNames[i]}<b>${d.getDate()}</b><i class="${did ? "" : "off"}"></i></button>`;
+    weekHtml += `<button class="day${isToday ? " today" : ""}${key > dateKey(now) ? " future" : ""}" onclick="renderDay('${key}')" aria-label="יום ${dayNames[i]} ${d.getDate()}.${d.getMonth() + 1}${did ? ", היה אימון" : ""}"><span>${dayNames[i].replace("׳", "")}</span><b>${d.getDate()}</b><i>${did ? "✓" : isToday ? "•" : ""}</i></button>`;
   }
   const viewEnd = new Date(viewStart); viewEnd.setDate(viewEnd.getDate() + 6);
   const fmtD = d => d.getDate() + "." + (d.getMonth() + 1);
   const weekLabel = weekOffset === 0 ? "השבוע" : fmtD(viewStart) + " – " + fmtD(viewEnd);
   const thisWeek = state.sessions.filter(s => s.finishedAt && new Date(s.finishedAt) >= weekStart);
   const weekVolume = thisWeek.reduce((a, s) => a + sessionVolume(s), 0);
-  // רצף שבועי: שבועות רצופים עם לפחות אימון אחד
   let streak = 0;
   for (let w = 0; ; w++) {
     const ws = new Date(weekStart); ws.setDate(ws.getDate() - 7 * w);
@@ -414,48 +492,81 @@ function renderDashboard() {
     if (has) streak++; else if (w === 0) continue; else break;
     if (w > 104) break;
   }
-  // התאוששות: אחוז לפי שעות מאז האימון האחרון של הקבוצה (72 שעות = מלא)
-  const lastMuscle = {};
-  for (const s of state.sessions) for (const set of (s.sets || [])) {
-    const ex = EX_BY_KEY[set.key]; if (!ex) continue;
-    const t = new Date(set.at).getTime();
-    if (!lastMuscle[ex.muscle] || t > lastMuscle[ex.muscle]) lastMuscle[ex.muscle] = t;
-  }
-  const recHtml = MUSCLES.map(m => {
-    const last = lastMuscle[m];
-    const pct = last ? Math.min(100, Math.round((now.getTime() - last) / (72 * 3600e3) * 100)) : 100;
-    const color = pct >= 85 ? "var(--green)" : pct >= 50 ? "#f59e0b" : "var(--red)";
-    return `<div class="rec-row"><span class="name">${m}</span><div class="rec-bar"><div style="width:${pct}%;background:${color}"></div></div><em>${pct}%</em></div>`;
-  }).join("");
+  // מפת גוף
+  const rec = muscleRecovery(state.sessions, now.getTime());
+  const C = m => recColor(rec[m]);
+  const bodySvg = `<svg viewBox="0 0 100 190" aria-hidden="true">
+    <circle cx="50" cy="14" r="11" fill="var(--head)"/>
+    <path d="M28 34 Q50 26 72 34 L68 58 Q50 52 32 58 Z" fill="${C("חזה")}"/>
+    <path d="M32 58 Q50 52 68 58 L64 92 L36 92 Z" fill="${C("בטן")}"/>
+    <path d="M28 34 L16 78 L26 82 L33 52 Z" fill="${C("ידיים")}"/><path d="M72 34 L84 78 L74 82 L67 52 Z" fill="${C("ידיים")}"/>
+    <circle cx="27" cy="36" r="8" fill="${C("כתפיים")}"/><circle cx="73" cy="36" r="8" fill="${C("כתפיים")}"/>
+    <path d="M37 94 L34 150 L46 150 L49 100 Z" fill="${C("רגליים")}"/><path d="M63 94 L66 150 L54 150 L51 100 Z" fill="${C("רגליים")}"/>
+    <path d="M34 152 L33 182 L45 182 L46 152 Z" fill="${C("רגליים")}" opacity=".65"/><path d="M66 152 L67 182 L55 182 L54 152 Z" fill="${C("רגליים")}" opacity=".65"/>
+  </svg>`;
+  const legend = MUSCLES.map(m =>
+    `<div class="leg"><i style="background:${C(m)}"></i><span>${m}</span><b>${rec[m]}%</b></div>`).join("");
   const picker = ORDER.map(d =>
     `<button class="${d === next && !suggestion.weekComplete ? "next" : ""}" onclick="startWorkout('${d}')" aria-label="התחל אימון ${ROUTINE[d].title}">${doneWeek.includes(d) ? "✓ " : ""}${ROUTINE[d].title}<small>${ROUTINE[d].exercises.length} תרגילים</small></button>`
   ).join("");
-  const resume = state.active
-    ? `<button class="ghost-btn" style="margin-bottom:14px;border-color:var(--indigo);color:var(--indigo)" onclick="resumeWorkout()">▶ המשך אימון ${ROUTINE[state.active.day].title} שהתחלת</button>` : "";
-
+  // גיבור: אימון באמצע משולב בשקט, שבוע הושלם = מנוחה בלי דחיפה
+  let hero;
+  if (state.active) {
+    const ad = ROUTINE[state.active.day];
+    hero = `<section class="hero"><div class="tag">אימון באמצע</div><h2>${ad.title}</h2>
+      <p>${ad.subtitle} · ${ad.exercises.length} תרגילים</p>
+      <button class="start-btn" onclick="resumeWorkout()">המשך אימון</button></section>`;
+  } else if (suggestion.weekComplete) {
+    hero = `<section class="hero rest"><div class="tag">השבוע הושלם</div><h2>תנוח 🌙</h2>
+      <p>ארבעת האימונים מאחוריך. הסבב הבא מתחיל שבוע הבא, בלי לחץ.</p></section>`;
+  } else {
+    hero = `<section class="hero"><div class="tag">${suggestion.completion ? "האימון הבא · השלמה" : "האימון הבא"}</div><h2>${nd.title}</h2>
+      <p>${nd.subtitle} · ${nd.exercises.length} תרגילים</p>
+      <button class="start-btn" onclick="startWorkout('${next}')">התחל אימון</button></section>`;
+  }
+  // אימון אחרון
+  const lastSess = state.sessions.filter(s => s.finishedAt).slice().sort((a, b) => new Date(b.finishedAt) - new Date(a.finishedAt))[0];
+  let lastHtml = "";
+  if (lastSess) {
+    const ld = new Date(lastSess.finishedAt);
+    const when = dateKey(ld) === dateKey(now) ? "היום"
+      : dateKey(ld) === dateKey(new Date(now.getTime() - 86400e3)) ? "אתמול" : fmtD(ld);
+    const sets = lastSess.sets || [];
+    const mins = lastSess.startedAt && !lastSess.backfilled
+      ? Math.max(1, Math.round((ld - new Date(lastSess.startedAt)) / 60000)) : null;
+    const meta = lastSess.backfilled ? "מולא בדיעבד"
+      : [mins ? mins + " דק׳" : "", sets.length + " סטים", sessionVolume(lastSess).toLocaleString("he-IL") + " ק״ג"].filter(Boolean).join(" · ");
+    const seen = new Set(); const topRows = [];
+    for (const set of sets) {
+      if (seen.has(set.key)) continue; seen.add(set.key);
+      const ex = EX_BY_KEY[set.key]; if (!ex) continue;
+      const best = sets.filter(s => s.key === set.key).sort((a, b) => b.kg - a.kg || b.reps - a.reps)[0];
+      topRows.push(`<div class="row dim"><span>${esc(ex.name)}</span><span>${best.bodyweight && best.kg === 0 ? "משקל גוף" : fmtKg(best.kg) + " ק״ג"} × ${best.reps}</span></div>`);
+      if (topRows.length === 2) break;
+    }
+    lastHtml = `<section class="card"><div class="cardhead"><h4>האימון האחרון</h4><span>${when}</span></div>
+      <div class="row"><b>${ROUTINE[lastSess.day] ? ROUTINE[lastSess.day].title : ""}</b><span>${meta}</span></div>${topRows.join("")}</section>`;
+  }
+  const volTxt = weekVolume >= 1000 ? (Math.round(weekVolume / 100) / 10) + "<em>טון</em>" : weekVolume.toLocaleString("he-IL") + "<em>ק״ג</em>";
   app.innerHTML = `
-    <div class="hello">${greet}, ניתאי</div>
-    <h1 class="dash-title">השבוע שלך</h1>
+    <div class="top"><div><small>${dayNamesFull[now.getDay()]} · ${fmtD(now)}</small><h2>${greet}, ניתאי</h2></div>
+      <button class="pill${state.theme === "dark" ? " on" : ""}" onclick="toggleTheme()" aria-label="מצב כהה או בהיר"><span></span></button></div>
     <div class="week-nav">
       <button onclick="moveWeek(-1)" aria-label="שבוע קודם">›</button>
       <b>${weekLabel}</b>
       <button onclick="moveWeek(1)" ${weekOffset >= 0 ? "disabled" : ""} aria-label="שבוע הבא">‹</button>
     </div>
     <div class="week" aria-label="ימי השבוע">${weekHtml}</div>
-    ${resume}
-    <section class="hero">
-      <div class="tag">${suggestion.weekComplete ? "השבוע הושלם 🎉" : suggestion.completion ? "אימון השלמה" : "האימון הבא"}</div>
-      <h2>${nd.title}</h2>
-      <p>${suggestion.weekComplete ? "עשית את כל ארבעת האימונים השבוע. אפשר להתחיל סבב חדש עם Push." : nd.subtitle + " · " + nd.exercises.length + " תרגילים"}</p>
-      <button class="start-btn" onclick="startWorkout('${next}')">${suggestion.weekComplete ? "התחל סבב חדש" : "התחל אימון"}</button>
-    </section>
-    <div class="day-picker" aria-label="בחירת יום ידנית">${picker}</div>
-    <div class="cards">
-      <div class="mini"><span>רצף שבועי</span><b>${streak} ${streak === 1 ? "שבוע" : "שבועות"}</b></div>
-      <div class="mini"><span>אימונים השבוע</span><b>${thisWeek.length}</b></div>
-      <div class="mini wide"><span>נפח השבוע</span><b>${weekVolume.toLocaleString("he-IL")} ק״ג</b></div>
-      <div class="mini wide"><span>התאוששות שרירים (משוער)</span>${recHtml}</div>
+    ${hero}
+    <div class="stats">
+      <div><b>${doneWeek.length}<em>/4</em></b><span>אימונים השבוע</span></div>
+      <div><b>${volTxt}</b><span>נפח שבועי</span></div>
+      <div><b>${streak}<em>שב׳</em></b><span>רצף</span></div>
     </div>
+    <section class="card"><div class="cardhead"><h4>התאוששות שרירים</h4><span>72 שעות = מלא</span></div>
+      <div class="bodymap">${bodySvg}<div class="legend">${legend}<small>גב ${rec["גב"]}% מאחור, לא נראה מלפנים</small></div></div></section>
+    ${lastHtml}
+    <div class="day-picker" aria-label="בחירת יום ידנית">${picker}</div>
     <button class="ghost-btn" onclick="exportBackup()">⬇ גיבוי נתונים (JSON)</button>`;
 }
 
@@ -862,6 +973,7 @@ function renderFinish() {
     <button class="cta" onclick="renderDashboard()">חזרה למסך הבית</button>`;
 }
 
+applyTheme();
 renderDashboard();
 </script>
 </body>
